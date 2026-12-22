@@ -1,0 +1,52 @@
+project:
+  name: "skitour-euregio-stubai"
+  # Metrisches Berechnungs-CRS (ETRS89 / UTM Zone 32N)
+  # Wichtig: Hangneigung/Exposition NIEMALS direkt in EPSG:3857 berechnen!
+  work_crs: "EPSG:25832"
+  work_resolution_m: 2.0        # Arbeitsraster (z. B. 2 m für Testgebiet, 2–5 m für Vollabdeckung)
+  smooth_sigma_m: 3.0           # Gauß-Glättung in Metern gegen Mikro-Rauschen (Felsblöcke/Rinnen)
+
+tiling:
+  tile_size: 256                # 256 px (Standard) oder 512 px
+  min_zoom: 11
+  max_zoom: 14                  # Bei 46.8°N und 256 px: z14 ≈ 6,5 m/px, z15 ≈ 3,3 m/px
+  # Hinweis: Terrarium-Höhendaten müssen IMMER verlustfrei (PNG) gespeichert werden!
+
+slope_classes:
+  # Klassische Skitouren-Farbskala (aufsteigend nach min_deg)
+  - min_deg: 27.0
+    label: "27-30°"
+    rgba: [255, 243, 128, 70]   # Dezent hellgelb (Anlauf-/Übergangsbereich)
+  - min_deg: 30.0
+    label: "30-35°"
+    rgba: [250, 224, 25, 145]   # Gelb
+  - min_deg: 35.0
+    label: "35-40°"
+    rgba: [243, 146, 0, 165]    # Orange
+  - min_deg: 40.0
+    label: "40-45°"
+    rgba: [227, 26, 28, 180]    # Rot
+  - min_deg: 45.0
+    label: "45°+"
+    rgba: [142, 36, 170, 195]   # Violett
+
+# Grobe Gesamt-Bounding-Box (Südtirol + Stubaier Alpen) für spätere Volldaten
+full_region_bbox_wgs84:
+  west: 10.35
+  south: 46.20
+  east: 12.50
+  north: 47.25
+
+avalanche:
+  language: "de"
+  treeline_fallback_m: 1900     # Falls im CAAMLv6 "treeline" steht (mit Warnung versehen!)
+  elevation_boundary_warn_m: 100
+  # Offizielle Open-Data-Endpoints bitte vor Produktivbetrieb gegen
+  # die Open-Data-Doku von lawinen.report prüfen und hier eintragen:
+  caaml_url: ""                 # z. B. aktueller Euregio CAAMLv6-JSON-Endpoint
+  micro_regions_geojson_url: "" # z. B. aktueller Euregio-Mikroregionen-GeoJSON-Endpoint
+
+data_sources_notes:
+  suedtirol_dtm: "Open Data / Geokatalog Autonome Provinz Bozen (Lizenz prüfen!)"
+  tirol_dtm: "Open Government Data Land Tirol via data.gv.at / tiris (Lizenz prüfen!)"
+  osm: "Geofabrik-Extrakte (Italien Nord / Österreich) -> ODbL-Namensnennung beachten"

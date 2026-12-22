@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Skitourenplaner Südtirol &amp; Stubai</title>
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title">Skitour Euregio</span>
+        <span id="data-badge" class="demo-pill">DEMO-DATEN</span>
+      </div>
+      <div class="topbar-actions">
+        <div class="period-switch" role="group" aria-label="Tageszeit">
+          <button class="chip-btn active" data-period="all_day">Tag</button>
+          <button class="chip-btn" data-period="earlier">VM</button>
+          <button class="chip-btn" data-period="later">NM</button>
+        </div>
+        <button id="btn-plan" class="action-btn" title="Touren-Wegpunkte auf der Karte setzen">Planen</button>
+        <button id="btn-3d" class="action-btn">3D</button>
+        <button id="btn-fit" class="action-btn" title="Zur geladenen Region zoomen">Gebiet</button>
+        <button id="btn-layers" class="action-btn primary">Ebenen</button>
+      </div>
+    </header>
+
+    <aside id="layer-panel" class="layer-panel hidden">
+      <div class="panel-header">
+        <strong>Ebenen, Sonne &amp; Offline</strong>
+        <button id="btn-close-layers" class="icon-btn" aria-label="Schließen">×</button>
+      </div>
+
+      <label class="toggle-row">
+        <span>Hangneigung (LiDAR/DTM)</span>
+        <input type="checkbox" id="chk-slope" checked />
+      </label>
+      <div class="slider-row">
+        <span>Deckkraft</span>
+        <input type="range" id="rng-slope-opacity" min="0" max="1" step="0.05" value="0.72" />
+        <span id="lbl-opacity">72%</span>
+      </div>
+      <div class="slope-legend">
+        <span style="background:rgba(255,243,128,0.85);color:#111">27–30°</span>
+        <span style="background:#fae019;color:#111">30–35°</span>
+        <span style="background:#f39200;color:#111">35–40°</span>
+        <span style="background:#e31a1c;color:#fff">40–45°</span>
+        <span style="background:#8e24aa;color:#fff">45°+</span>
+      </div>
+
+      <div class="divider"></div>
+      <div class="section-label">Sonnenstand &amp; Firn-Simulation</div>
+      <div class="inline-row">
+        <span>Datum:</span>
+        <input id="inp-sun-date" class="date-inp" type="date" />
+      </div>
+      <div class="slider-row">
+        <span>Uhrzeit</span>
+        <input type="range" id="rng-sun-time" min="270" max="1320" step="15" value="660" />
+        <span id="lbl-sun-time">11:00</span>
+      </div>
+      <label class="toggle-row">
+        <span>Schummerung nach Sonne drehen</span>
+        <input type="checkbox" id="chk-sun-hillshade" checked />
+      </label>
+      <div id="sun-status" class="status-text"></div>
+
+      <div class="divider"></div>
+      <label class="toggle-row">
+        <span>Schummerung (offline)</span>
+        <input type="checkbox" id="chk-hillshade" checked />
+      </label>
+      <label class="toggle-row">
+        <span>CARTO-Basiskarte (online)</span>
+        <input type="checkbox" id="chk-osm" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Lawinen-Mikroregionen</span>
+        <input type="checkbox" id="chk-regions" checked />
+      </label>
+      <label class="toggle-row">
+        <span><i class="dot" style="background:#ef4444"></i> Wildruhe-/Schutzzonen</span>
+        <input type="checkbox" id="chk-zones" checked />
+      </label>
+
+      <div class="divider"></div>
+      <div class="section-label">Offline-Paket &amp; Speicher</div>
+      <div id="offline-status" class="status-text">Prüfe lokalen Speicher …</div>
+      <button id="btn-save-offline" class="wide-btn">Aktuellen Stand offline sichern</button>
+      <button id="btn-clear-offline" class="wide-btn secondary-btn">Offline-Speicher leeren</button>
+      <div id="sw-status" class="status-text"></div>
+
+      <div class="divider"></div>
+      <div class="section-label">Lawinenbericht (lawinen.report / Live)</div>
+      <input id="inp-caaml-url" class="text-inp" type="url" placeholder="CAAMLv6 JSON URL (aus Open-Data-Doku)" />
+      <input id="inp-regions-url" class="text-inp" type="url" placeholder="Mikroregionen GeoJSON URL" />
+      <button id="btn-sync-avalanche" class="wide-btn">Live abrufen &amp; offline speichern</button>
+      <div id="av-sync-status" class="status-text"></div>
+      <div class="inline-row">
+        <span>Waldgrenze (m):</span>
+        <input id="inp-treeline" class="num-inp" type="number" min="1200" max="2600" step="50" value="1900" />
+      </div>
+
+      <div class="divider"></div>
+      <div class="section-label">Eigene Dateien laden (z. B. Südtirol/Tirol)</div>
+      <div class="btn-grid-2">
+        <label class="wide-btn file-btn">terrain.pmtiles<input type="file" id="imp-terrain" accept=".pmtiles" hidden /></label>
+        <label class="wide-btn file-btn">slope.pmtiles<input type="file" id="imp-slope" accept=".pmtiles" hidden /></label>
+        <label class="wide-btn file-btn">CAAMLv6 JSON<input type="file" id="imp-caaml" accept=".json" hidden /></label>
+        <label class="wide-btn file-btn">Regionen GeoJSON<input type="file" id="imp-regions" accept=".geojson,.json" hidden /></label>
+      </div>
+      <label class="wide-btn file-btn" style="margin-top:6px">
+        Wildruhe-/Schutzzonen GeoJSON
+        <input type="file" id="imp-zones" accept=".geojson,.json" hidden />
+      </label>
+      <div id="import-status" class="status-text"></div>
+
+      <div class="divider"></div>
+      <div class="section-label">Wege &amp; Pisten (Overpass API)</div>
+      <button id="btn-load-osm" class="wide-btn">OSM-Wege im Ausschnitt laden</button>
+      <div id="osm-status" class="status-text"></div>
+      <label class="toggle-row">
+        <span><i class="dot" style="background:#38bdf8"></i> Skipisten &amp; Lifte</span>
+        <input type="checkbox" id="chk-pistes" checked />
+      </label>
+      <label class="toggle-row">
+        <span><i class="dot" style="background:#a855f7"></i> Skitourenrouten</span>
+        <input type="checkbox" id="chk-skitours" checked />
+      </label>
+      <label class="toggle-row">
+        <span><i class="dot" style="background:#fb7185"></i> Sommerwege</span>
+        <input type="checkbox" id="chk-trails" checked />
+      </label>
+
+      <div class="divider"></div>
+      <div class="section-label">Eigene Route (GPX-Import)</div>
+      <label class="wide-btn file-btn">
+        GPX-Datei auswählen
+        <input type="file" id="gpx-input" accept=".gpx,application/gpx+xml" hidden />
+      </label>
+      <div id="gpx-stats" class="gpx-stats hidden"></div>
+    </aside>
+
+    <section id="route-bar" class="route-bar hidden" aria-live="polite">
+      <div class="route-bar-head">
+        <strong>Tourenplaner (Tippe Wegpunkte auf der Karte)</strong>
+        <button id="btn-close-plan" class="icon-btn" aria-label="Planen beenden">×</button>
+      </div>
+      <div id="route-stats" class="status-text" style="color:#e2e8f0;margin-bottom:6px">
+        Noch keine Wegpunkte gesetzt.
+      </div>
+      <div class="route-actions">
+        <button id="btn-route-undo" class="action-btn">Zurück</button>
+        <button id="btn-route-clear" class="action-btn">Leeren</button>
+        <button id="btn-route-export" class="action-btn primary" disabled>GPX exportieren</button>
+      </div>
+    </section>
+
+    <div id="hint-pill" class="hint-pill">Tippe auf einen Hang für Steilheit, Exposition &amp; Lawinenbericht</div>
+    <div id="error-banner" class="error-banner hidden"></div>
+
+    <section id="slope-card" class="slope-card hidden" aria-live="polite">
+      <div class="card-handle">
+        <span id="card-region" class="card-region">—</span>
+        <button id="btn-close-card" class="icon-btn" aria-label="Schließen">×</button>
+      </div>
+      <div id="card-body"></div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

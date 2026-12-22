@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Build
+web/node_modules/
+web/dist/
+
+# Große Roh- & Zwischendaten (nie ins Git-Repo einchecken!)
+data/raw/
+data/processed/
+data/tiles/terrain/
+data/tiles/slope/
+data/tiles/*.pmtiles
+data/bulletins/live_*
+
+# OS / Editor
+.DS_Store
+*.log

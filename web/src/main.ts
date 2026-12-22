@@ -148,6 +148,34 @@ async function refreshOfflineStatusText(): Promise<void> {
   }
 }
 
+async function openPmtilesUrl(url: string, fallbackKey: string): Promise<PMTiles> {
+  const rangeArchive = new PMTiles(url);
+  try {
+    await rangeArchive.getHeader();
+    return rangeArchive;
+  } catch (rangeErr) {
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`${fallbackKey}.pmtiles konnte nicht geladen werden (HTTP ${resp.status}).`);
+    }
+    const ct = (resp.headers.get("content-type") ?? "").toLowerCase();
+    if (ct.includes("text/html")) {
+      throw new Error(
+        `${fallbackKey}.pmtiles wurde als HTML ausgeliefert – Datei fehlt vermutlich in web/public/data/.`
+      );
+    }
+    const blob = await resp.blob();
+    const blobArchive = new PMTiles(new BlobPMTilesSource(blob, `${fallbackKey}-http-blob`));
+    try {
+      await blobArchive.getHeader();
+    } catch {
+      const msg = rangeErr instanceof Error ? rangeErr.message : String(rangeErr);
+      throw new Error(`${fallbackKey}.pmtiles ungültig oder kein Byte-Serving (${msg}).`);
+    }
+    return blobArchive;
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const terrainUrl = new URL("./data/terrain.pmtiles", window.location.href).href;
   const slopeUrl = new URL("./data/slope.pmtiles", window.location.href).href;
@@ -165,12 +193,14 @@ async function bootstrap(): Promise<void> {
     getOfflineItem("zones").catch(() => null)
   ]);
 
-  let terrainArchive = offTerrain?.blob
-    ? new PMTiles(new BlobPMTilesSource(offTerrain.blob, "terrain-offline"))
-    : new PMTiles(terrainUrl);
-  let slopeArchive = offSlope?.blob
-    ? new PMTiles(new BlobPMTilesSource(offSlope.blob, "slope-offline"))
-    : new PMTiles(slopeUrl);
+  let [terrainArchive, slopeArchive] = await Promise.all([
+    offTerrain?.blob
+      ? Promise.resolve(new PMTiles(new BlobPMTilesSource(offTerrain.blob, "terrain-offline")))
+      : openPmtilesUrl(terrainUrl, "terrain"),
+    offSlope?.blob
+      ? Promise.resolve(new PMTiles(new BlobPMTilesSource(offSlope.blob, "slope-offline")))
+      : openPmtilesUrl(slopeUrl, "slope")
+  ]);
 
   let caaml: CaamlData = offCaaml?.text
     ? (JSON.parse(offCaaml.text) as CaamlData)

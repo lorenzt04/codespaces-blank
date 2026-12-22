@@ -1,0 +1,4 @@
+/*.pmtiles
+  Cache-Control: public, max-age=86400, no-transform
+/data/*.pmtiles
+  Cache-Control: public, max-age=86400, no-transform

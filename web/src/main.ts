@@ -176,6 +176,22 @@ async function openPmtilesUrl(url: string, fallbackKey: string): Promise<PMTiles
   }
 }
 
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 4000): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const sep = url.includes("?") ? "&" : "?";
+    const resp = await fetch(`${url}${sep}_=${Date.now()}`, {
+      cache: "no-store",
+      signal: ctrl.signal
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return (await resp.json()) as T;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const terrainUrl = new URL("./data/terrain.pmtiles", window.location.href).href;
   const slopeUrl = new URL("./data/slope.pmtiles", window.location.href).href;
@@ -202,30 +218,97 @@ async function bootstrap(): Promise<void> {
       : openPmtilesUrl(slopeUrl, "slope")
   ]);
 
-  let caaml: CaamlData = offCaaml?.text
-    ? (JSON.parse(offCaaml.text) as CaamlData)
-    : await fetch(caamlUrl).then((r) => {
-        if (!r.ok) throw new Error(`Lawinenbericht nicht gefunden (${r.status})`);
-        return r.json() as Promise<CaamlData>;
-      });
-
-  let regions: MicroRegionsGeoJson = offRegions?.text
-    ? (JSON.parse(offRegions.text) as MicroRegionsGeoJson)
-    : await fetch(regionsUrl).then((r) => {
-        if (!r.ok) throw new Error(`Mikroregionen nicht gefunden (${r.status})`);
-        return r.json() as Promise<MicroRegionsGeoJson>;
-      });
-
   const fallbackMeta: SyncMeta = {
     source: "demo",
     is_demo: true,
     fetched_at: new Date().toISOString()
   };
-  let syncMeta: SyncMeta = offMeta?.text
-    ? (JSON.parse(offMeta.text) as SyncMeta)
-    : await fetch(metaUrl)
-        .then((r) => (r.ok ? (r.json() as Promise<SyncMeta>) : fallbackMeta))
-        .catch(() => fallbackMeta);
+
+  const safeParse = <T>(raw: string | undefined): T | null => {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  };
+
+  let loadedCaaml = safeParse<CaamlData>(offCaaml?.text);
+  let loadedRegions = safeParse<MicroRegionsGeoJson>(offRegions?.text);
+  let loadedMeta = safeParse<SyncMeta>(offMeta?.text);
+  let autoUpdatedNote = "";
+
+  if (navigator.onLine) {
+    try {
+      const remoteMeta = await fetchJsonWithTimeout<SyncMeta>(metaUrl, 4000);
+      const localMs = loadedMeta?.fetched_at ? Date.parse(loadedMeta.fetched_at) : NaN;
+      const remoteMs = remoteMeta.fetched_at ? Date.parse(remoteMeta.fetched_at) : NaN;
+      const upgradingFromDemo = Boolean(loadedMeta?.is_demo) && !remoteMeta.is_demo;
+      const remoteIsNewer =
+        Number.isFinite(remoteMs) && (!Number.isFinite(localMs) || remoteMs > localMs);
+      const shouldUpdateMeta =
+        !loadedMeta || (!remoteMeta.is_demo && (upgradingFromDemo || remoteIsNewer));
+
+      if (!loadedCaaml || shouldUpdateMeta) {
+        const freshCaaml = await fetchJsonWithTimeout<CaamlData>(caamlUrl, 8000);
+        if (Array.isArray(freshCaaml.bulletins) && freshCaaml.bulletins.length > 0) {
+          loadedCaaml = freshCaaml;
+          loadedMeta = remoteMeta;
+          const now = new Date().toISOString();
+          const cStr = JSON.stringify(loadedCaaml);
+          const mStr = JSON.stringify(loadedMeta);
+          const saves: Array<Promise<unknown>> = [
+            putOfflineItem({ key: "caaml", text: cStr, label: "CAAMLv6 (auto)", sizeBytes: cStr.length, updatedAt: now }),
+            putOfflineItem({ key: "meta", text: mStr, label: "Sync-Meta", sizeBytes: mStr.length, updatedAt: now })
+          ];
+          if (!loadedRegions || upgradingFromDemo) {
+            try {
+              const freshRegions = await fetchJsonWithTimeout<MicroRegionsGeoJson>(regionsUrl, 8000);
+              if (freshRegions.type === "FeatureCollection" && Array.isArray(freshRegions.features)) {
+                loadedRegions = freshRegions;
+                const rStr = JSON.stringify(loadedRegions);
+                saves.push(
+                  putOfflineItem({ key: "regions", text: rStr, label: "Mikroregionen", sizeBytes: rStr.length, updatedAt: now })
+                );
+              }
+            } catch {
+              // Bestehende Regionen behalten
+            }
+          }
+          await Promise.all(saves).catch(() => undefined);
+          if (shouldUpdateMeta && offCaaml?.text) {
+            autoUpdatedNote = `Lawinenbericht automatisch aktualisiert (${formatIsoLocal(remoteMeta.fetched_at)}).`;
+          }
+        }
+      }
+    } catch {
+      // Offline oder Timeout -> nahtlos auf IndexedDB zurückfallen
+    }
+  }
+
+  if (!loadedCaaml) {
+    loadedCaaml = await fetch(caamlUrl).then((r) => {
+      if (!r.ok) throw new Error(`Lawinenbericht nicht gefunden (${r.status})`);
+      return r.json() as Promise<CaamlData>;
+    });
+  }
+  if (!loadedRegions) {
+    loadedRegions = await fetch(regionsUrl).then((r) => {
+      if (!r.ok) throw new Error(`Mikroregionen nicht gefunden (${r.status})`);
+      return r.json() as Promise<MicroRegionsGeoJson>;
+    });
+  }
+  if (!loadedMeta) {
+    loadedMeta = await fetch(metaUrl)
+      .then((r) => (r.ok ? (r.json() as Promise<SyncMeta>) : fallbackMeta))
+      .catch(() => fallbackMeta);
+  }
+
+  if (!loadedCaaml) throw new Error("Lawinenbericht konnte nicht geladen werden.");
+  if (!loadedRegions) throw new Error("Mikroregionen konnten nicht geladen werden.");
+  let caaml: CaamlData = loadedCaaml;
+  let regions: MicroRegionsGeoJson = loadedRegions;
+  let syncMeta: SyncMeta = loadedMeta;
 
   let cachedOsm: OsmOverlayBundle | null = null;
   if (offOsm?.text) {
@@ -908,6 +991,7 @@ async function bootstrap(): Promise<void> {
 
   // Live Lawinenbericht abrufen
   const avSyncStatus = document.getElementById("av-sync-status")!;
+  if (autoUpdatedNote) avSyncStatus.textContent = autoUpdatedNote;
   const btnSyncAv = document.getElementById("btn-sync-avalanche") as HTMLButtonElement;
   btnSyncAv.addEventListener("click", async () => {
     const cUrl = inpCaamlUrl.value.trim();

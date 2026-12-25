@@ -1,0 +1,27 @@
+project:
+  name: "koenigsanger-20x20"
+  work_crs: "EPSG:25832"
+  work_resolution_m: 5.0
+  smooth_sigma_m: 4.0
+
+tiling:
+  tile_size: 256
+  min_zoom: 11
+  max_zoom: 14
+
+slope_classes:
+  - min_deg: 27.0
+    label: "27-30°"
+    rgba: [255, 243, 128, 70]
+  - min_deg: 30.0
+    label: "30-35°"
+    rgba: [250, 224, 25, 145]
+  - min_deg: 35.0
+    label: "35-40°"
+    rgba: [243, 146, 0, 165]
+  - min_deg: 40.0
+    label: "40-45°"
+    rgba: [227, 26, 28, 180]
+  - min_deg: 45.0
+    label: "45°+"
+    rgba: [142, 36, 170, 195]

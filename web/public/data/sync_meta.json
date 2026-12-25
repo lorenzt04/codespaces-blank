@@ -1,8 +1,8 @@
 {
   "source": "live",
   "is_demo": false,
-  "fetched_at": "2026-12-25T08:16:55.105710+00:00",
-  "bulletin_count": 8,
+  "fetched_at": "2026-12-25T17:10:27.642405+00:00",
+  "bulletin_count": 6,
   "matched_count": 90,
-  "latest_valid_until": "2026-12-25T16:00:00Z"
+  "latest_valid_until": "2026-12-26T16:00:00Z"
 }

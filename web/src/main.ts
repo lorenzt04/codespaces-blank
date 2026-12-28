@@ -20,6 +20,7 @@ import {
 import {
   BlobPMTilesSource,
   clearOfflineStore,
+  deleteOfflineItem,
   estimateStorage,
   getOfflineItem,
   listOfflineRecords,
@@ -47,6 +48,46 @@ const EMPTY_PNG_BYTES = Uint8Array.from(
 const LS_CAAML_URL = "skitour.caamlUrl";
 const LS_REGIONS_URL = "skitour.regionsUrl";
 const LS_TREELINE = "skitour.treelineM";
+const LS_ACTIVE_REGION = "skitour.activeRegion";
+const LS_REGION_MANIFEST = "skitour.regionManifest";
+
+interface RegionPack {
+  slug: string;
+  name: string;
+  subtitle: string;
+  bbox_wgs84: [number, number, number, number];
+  terrain_url: string;
+  slope_url: string;
+  terrain_mb: number;
+  slope_mb: number;
+  tiles: number;
+  quant_m: number;
+  min_zoom: number;
+  max_zoom: number;
+  elev_min_m: number;
+  elev_max_m: number;
+}
+
+interface RegionManifest {
+  attribution: string;
+  generated_at: string;
+  default_region: string;
+  regions: RegionPack[];
+}
+
+function buildRegionOutlinesFc(manifest: RegionManifest): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: manifest.regions.map((r) => {
+      const [w, so, e, n] = r.bbox_wgs84;
+      return {
+        type: "Feature",
+        properties: { slug: r.slug, name: r.name },
+        geometry: { type: "Polygon", coordinates: [[[w, so], [e, so], [e, n], [w, n], [w, so]]] }
+      };
+    })
+  };
+}
 
 function escapeHtml(text: string): string {
   return text
@@ -138,10 +179,14 @@ async function refreshOfflineStatusText(): Promise<void> {
     const [recs, est] = await Promise.all([listOfflineRecords(), estimateStorage()]);
     const totalMb = recs.reduce((s, r) => s + r.sizeBytes, 0) / (1024 * 1024);
     const pText = est.persisted ? "geschützt" : "standard";
+    const regionCount = recs.filter((r) => r.key.startsWith("terrain:")).length;
+    const hasOv = recs.some((r) => r.key === "overview_terrain");
     if (recs.length === 0) {
       el.textContent = `Noch nichts offline gesichert (Browser-Quote: ${est.quotaMb.toFixed(0)} MB, ${pText}).`;
     } else {
-      el.textContent = `Offline gesichert: ${recs.length} Pakete (${totalMb.toFixed(2)} MB, Speicher ${pText}).`;
+      const rLabel = regionCount === 1 ? "1 Region" : `${regionCount} Regionen`;
+      const ovText = hasOv ? ", inkl. Übersicht" : "";
+      el.textContent = `Offline: ${rLabel}${ovText} (${totalMb.toFixed(1)} MB, Quote ${est.quotaMb.toFixed(0)} MB, ${pText}).`;
     }
   } catch {
     el.textContent = "Offline-Speicherstatus nicht verfügbar.";
@@ -193,30 +238,92 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 4000): Promise<T
 }
 
 async function bootstrap(): Promise<void> {
-  const terrainUrl = new URL("./data/terrain.pmtiles", window.location.href).href;
-  const slopeUrl = new URL("./data/slope.pmtiles", window.location.href).href;
+  const manifestUrl = new URL("./data/regions/manifest.json", window.location.href).href;
+  const overviewTerrainUrl = new URL("./data/regions/overview_terrain.pmtiles", window.location.href).href;
+  const overviewSlopeUrl = new URL("./data/regions/overview_slope.pmtiles", window.location.href).href;
   const caamlUrl = new URL("./data/caaml_v6.json", window.location.href).href;
   const regionsUrl = new URL("./data/micro_regions.geojson", window.location.href).href;
   const metaUrl = new URL("./data/sync_meta.json", window.location.href).href;
 
-  const [offTerrain, offSlope, offCaaml, offRegions, offMeta, offOsm, offZones] = await Promise.all([
-    getOfflineItem("terrain").catch(() => null),
-    getOfflineItem("slope").catch(() => null),
+  let regionManifest: RegionManifest | null = null;
+  try {
+    regionManifest = await fetchJsonWithTimeout<RegionManifest>(manifestUrl, 5000);
+    localStorage.setItem(LS_REGION_MANIFEST, JSON.stringify(regionManifest));
+  } catch {
+    const cachedManifest = localStorage.getItem(LS_REGION_MANIFEST);
+    if (cachedManifest) {
+      try {
+        regionManifest = JSON.parse(cachedManifest) as RegionManifest;
+      } catch {
+        regionManifest = null;
+      }
+    }
+  }
+  if (!regionManifest || !Array.isArray(regionManifest.regions) || regionManifest.regions.length === 0) {
+    throw new Error("Regionen-Manifest (data/regions/manifest.json) konnte nicht geladen werden.");
+  }
+
+  const [offCaaml, offRegions, offMeta, offOsm, offZones, offOvTerrain, offOvSlope, allOffRecs] = await Promise.all([
     getOfflineItem("caaml").catch(() => null),
     getOfflineItem("regions").catch(() => null),
     getOfflineItem("meta").catch(() => null),
     getOfflineItem("osm").catch(() => null),
-    getOfflineItem("zones").catch(() => null)
+    getOfflineItem("zones").catch(() => null),
+    getOfflineItem("overview_terrain").catch(() => null),
+    getOfflineItem("overview_slope").catch(() => null),
+    listOfflineRecords().catch(() => [])
   ]);
 
-  let [terrainArchive, slopeArchive] = await Promise.all([
-    offTerrain?.blob
-      ? Promise.resolve(new PMTiles(new BlobPMTilesSource(offTerrain.blob, "terrain-offline")))
-      : openPmtilesUrl(terrainUrl, "terrain"),
-    offSlope?.blob
-      ? Promise.resolve(new PMTiles(new BlobPMTilesSource(offSlope.blob, "slope-offline")))
-      : openPmtilesUrl(slopeUrl, "slope")
+  const cachedSlugs = new Set(
+    allOffRecs.filter((r) => r.key.startsWith("terrain:")).map((r) => r.key.slice("terrain:".length))
+  );
+  const savedSlug = localStorage.getItem(LS_ACTIVE_REGION);
+  let activeRegion: RegionPack =
+    regionManifest.regions.find((r) => r.slug === savedSlug) ??
+    regionManifest.regions.find((r) => r.slug === regionManifest.default_region) ??
+    regionManifest.regions[0];
+  if (!navigator.onLine && !cachedSlugs.has(activeRegion.slug)) {
+    const offlineFallback = regionManifest.regions.find((r) => cachedSlugs.has(r.slug));
+    if (offlineFallback) activeRegion = offlineFallback;
+  }
+  localStorage.setItem(LS_ACTIVE_REGION, activeRegion.slug);
+
+  let terrainUrl = new URL(activeRegion.terrain_url, window.location.href).href;
+  let slopeUrl = new URL(activeRegion.slope_url, window.location.href).href;
+  const [offTerrain, offSlope] = await Promise.all([
+    getOfflineItem(`terrain:${activeRegion.slug}`).catch(() => null),
+    getOfflineItem(`slope:${activeRegion.slug}`).catch(() => null)
   ]);
+  let currentTerrainBlob: Blob | undefined = offTerrain?.blob;
+  let currentSlopeBlob: Blob | undefined = offSlope?.blob;
+  let currentOvTerrainBlob: Blob | undefined = offOvTerrain?.blob;
+  let currentOvSlopeBlob: Blob | undefined = offOvSlope?.blob;
+
+  let [terrainArchive, slopeArchive, overviewTerrainArchive, overviewSlopeArchive] = await Promise.all([
+    currentTerrainBlob
+      ? Promise.resolve(new PMTiles(new BlobPMTilesSource(currentTerrainBlob, `terrain-off-${activeRegion.slug}`)))
+      : openPmtilesUrl(terrainUrl, `terrain-${activeRegion.slug}`),
+    currentSlopeBlob
+      ? Promise.resolve(new PMTiles(new BlobPMTilesSource(currentSlopeBlob, `slope-off-${activeRegion.slug}`)))
+      : openPmtilesUrl(slopeUrl, `slope-${activeRegion.slug}`),
+    currentOvTerrainBlob
+      ? Promise.resolve(new PMTiles(new BlobPMTilesSource(currentOvTerrainBlob, "ov-terrain-off")))
+      : openPmtilesUrl(overviewTerrainUrl, "ov-terrain").catch(() => null),
+    currentOvSlopeBlob
+      ? Promise.resolve(new PMTiles(new BlobPMTilesSource(currentOvSlopeBlob, "ov-slope-off")))
+      : openPmtilesUrl(overviewSlopeUrl, "ov-slope").catch(() => null)
+  ]);
+
+  const overviewBounds: [[number, number], [number, number]] = [
+    [
+      Math.min(...regionManifest.regions.map((r) => r.bbox_wgs84[0])),
+      Math.min(...regionManifest.regions.map((r) => r.bbox_wgs84[1]))
+    ],
+    [
+      Math.max(...regionManifest.regions.map((r) => r.bbox_wgs84[2])),
+      Math.max(...regionManifest.regions.map((r) => r.bbox_wgs84[3]))
+    ]
+  ];
 
   const fallbackMeta: SyncMeta = {
     source: "demo",
@@ -334,6 +441,8 @@ async function bootstrap(): Promise<void> {
   const archives = new Map<string, PMTiles>();
   archives.set("terrain", terrainArchive);
   archives.set("slope", slopeArchive);
+  if (overviewTerrainArchive) archives.set("overview-terrain", overviewTerrainArchive);
+  if (overviewSlopeArchive) archives.set("overview-slope", overviewSlopeArchive);
 
   maplibregl.addProtocol("localpm", async (params) => {
     const clean = params.url.replace("localpm://", "").split("?")[0];
@@ -342,7 +451,7 @@ async function bootstrap(): Promise<void> {
     if (!archive) throw new Error(`Unbekanntes PMTiles-Archiv: ${name}`);
     const tile = await archive.getZxy(Number(zStr), Number(xStr), Number(yStr));
     if (!tile) {
-      if (name === "slope") return { data: EMPTY_PNG_BYTES.slice().buffer };
+      if (name === "slope" || name === "overview-slope") return { data: EMPTY_PNG_BYTES.slice().buffer };
       throw new Error(`Kachel außerhalb des Gebiets: ${zStr}/${xStr}/${yStr}`);
     }
     return { data: tile.data.slice(0) };
@@ -365,7 +474,8 @@ async function bootstrap(): Promise<void> {
     tileSize: 256,
     minzoom: terrainHeader.minZoom,
     maxzoom: terrainHeader.maxZoom,
-    bounds: [terrainHeader.minLon, terrainHeader.minLat, terrainHeader.maxLon, terrainHeader.maxLat]
+    bounds: [terrainHeader.minLon, terrainHeader.minLat, terrainHeader.maxLon, terrainHeader.maxLat],
+    attribution: "DGM 2,5 m Südtirol · Autonome Provinz Bozen – Amt für Landesplanung und Kartografie (CC0 1.0)"
   });
 
   const makeSlopeSource = (v: number): maplibregl.RasterSourceSpecification => ({
@@ -527,9 +637,173 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  map.on("load", () => {
+  const selRegion = document.getElementById("sel-region") as HTMLSelectElement;
+  const regionStatusEl = document.getElementById("region-status")!;
+  const updateRegionUi = async (): Promise<void> => {
+    const recs = await listOfflineRecords().catch(() => []);
+    const saved = new Set(
+      recs.filter((r) => r.key.startsWith("terrain:")).map((r) => r.key.slice("terrain:".length))
+    );
+    selRegion.innerHTML = "";
+    for (const r of regionManifest!.regions) {
+      const opt = document.createElement("option");
+      opt.value = r.slug;
+      const tag = saved.has(r.slug) ? " [offline]" : "";
+      opt.textContent = `${r.name} (${(r.terrain_mb + r.slope_mb).toFixed(1)} MiB)${tag}`;
+      if (r.slug === activeRegion.slug) opt.selected = true;
+      selRegion.appendChild(opt);
+    }
+    const offTag = saved.has(activeRegion.slug) ? " · offline verfügbar" : " · online-Streaming";
+    regionStatusEl.textContent = `${activeRegion.subtitle} · ${activeRegion.elev_min_m}–${activeRegion.elev_max_m} m${offTag}`;
+  };
+  void updateRegionUi();
+
+  map.on("load", async () => {
+    if (map.getLayer("hillshade-layer")) map.setLayerZoomRange("hillshade-layer", terrainHeader.minZoom, 24);
+    if (map.getLayer("slope-layer")) map.setLayerZoomRange("slope-layer", slopeHeader.minZoom, 24);
+    const chkHillEl = document.getElementById("chk-hillshade") as HTMLInputElement;
+    const chkSlopeEl = document.getElementById("chk-slope") as HTMLInputElement;
+    const rngOpEl = document.getElementById("rng-slope-opacity") as HTMLInputElement;
+
+    if (overviewTerrainArchive) {
+      const oh = await overviewTerrainArchive.getHeader();
+      map.addSource("overview-terrain", {
+        type: "raster-dem",
+        tiles: ["localpm://overview-terrain/{z}/{x}/{y}"],
+        encoding: "terrarium",
+        tileSize: 256,
+        minzoom: oh.minZoom,
+        maxzoom: oh.maxZoom,
+        bounds: [oh.minLon, oh.minLat, oh.maxLon, oh.maxLat]
+      });
+      const beforeH = map.getLayer("hillshade-layer") ? "hillshade-layer" : "regions-outline";
+      map.addLayer(
+        {
+          id: "overview-hillshade-layer",
+          type: "hillshade",
+          source: "overview-terrain",
+          minzoom: oh.minZoom,
+          maxzoom: 11,
+          layout: { visibility: chkHillEl.checked ? "visible" : "none" },
+          paint: {
+            "hillshade-exaggeration": 0.5,
+            "hillshade-illumination-anchor": "viewport",
+            "hillshade-illumination-direction": 335,
+            "hillshade-shadow-color": "#0f172a",
+            "hillshade-highlight-color": "#f8fafc"
+          }
+        },
+        beforeH
+      );
+    }
+    if (overviewSlopeArchive) {
+      const osh = await overviewSlopeArchive.getHeader();
+      map.addSource("overview-slope", {
+        type: "raster",
+        tiles: ["localpm://overview-slope/{z}/{x}/{y}"],
+        tileSize: 256,
+        minzoom: osh.minZoom,
+        maxzoom: osh.maxZoom,
+        bounds: [osh.minLon, osh.minLat, osh.maxLon, osh.maxLat]
+      });
+      const beforeS = map.getLayer("slope-layer") ? "slope-layer" : "regions-outline";
+      map.addLayer(
+        {
+          id: "overview-slope-layer",
+          type: "raster",
+          source: "overview-slope",
+          minzoom: osh.minZoom,
+          maxzoom: 11,
+          layout: { visibility: chkSlopeEl.checked ? "visible" : "none" },
+          paint: { "raster-opacity": Number(rngOpEl.value), "raster-resampling": "nearest" }
+        },
+        beforeS
+      );
+    }
+
+    map.addSource("region-packs", { type: "geojson", data: buildRegionOutlinesFc(regionManifest!) });
+    map.addLayer({
+      id: "region-packs-line",
+      type: "line",
+      source: "region-packs",
+      paint: { "line-color": "#38bdf8", "line-width": 1.1, "line-dasharray": [2, 2], "line-opacity": 0.6 }
+    });
+    map.addLayer({
+      id: "region-packs-active",
+      type: "line",
+      source: "region-packs",
+      filter: ["==", ["get", "slug"], activeRegion.slug],
+      paint: { "line-color": "#0284c7", "line-width": 2.4, "line-opacity": 0.95 }
+    });
+
+    chkHillEl.addEventListener("change", () => {
+      if (map.getLayer("overview-hillshade-layer")) {
+        map.setLayoutProperty("overview-hillshade-layer", "visibility", chkHillEl.checked ? "visible" : "none");
+      }
+    });
+    chkSlopeEl.addEventListener("change", () => {
+      if (map.getLayer("overview-slope-layer")) {
+        map.setLayoutProperty("overview-slope-layer", "visibility", chkSlopeEl.checked ? "visible" : "none");
+      }
+    });
+    rngOpEl.addEventListener("input", () => {
+      if (map.getLayer("overview-slope-layer")) {
+        map.setPaintProperty("overview-slope-layer", "raster-opacity", Number(rngOpEl.value));
+      }
+    });
+
     map.fitBounds(bounds, { padding: 50, duration: 400 });
     applySunToHillshade();
+  });
+
+  document.getElementById("btn-fit-all")!.addEventListener("click", () => {
+    map.fitBounds(overviewBounds, { padding: 30, duration: 500 });
+  });
+
+  selRegion.addEventListener("change", async () => {
+    const nextSlug = selRegion.value;
+    const nextReg = regionManifest!.regions.find((r) => r.slug === nextSlug);
+    if (!nextReg || nextReg.slug === activeRegion.slug) return;
+    selRegion.disabled = true;
+    regionStatusEl.textContent = `Lade ${nextReg.name} …`;
+    try {
+      const nextTUrl = new URL(nextReg.terrain_url, window.location.href).href;
+      const nextSUrl = new URL(nextReg.slope_url, window.location.href).href;
+      const [ntOff, nsOff] = await Promise.all([
+        getOfflineItem(`terrain:${nextReg.slug}`).catch(() => null),
+        getOfflineItem(`slope:${nextReg.slug}`).catch(() => null)
+      ]);
+      const [nextTArch, nextSArch] = await Promise.all([
+        ntOff?.blob
+          ? Promise.resolve(new PMTiles(new BlobPMTilesSource(ntOff.blob, `terrain-off-${nextReg.slug}`)))
+          : openPmtilesUrl(nextTUrl, `terrain-${nextReg.slug}`),
+        nsOff?.blob
+          ? Promise.resolve(new PMTiles(new BlobPMTilesSource(nsOff.blob, `slope-off-${nextReg.slug}`)))
+          : openPmtilesUrl(nextSUrl, `slope-${nextReg.slug}`)
+      ]);
+      await Promise.all([nextTArch.getHeader(), nextSArch.getHeader()]);
+      activeRegion = nextReg;
+      terrainUrl = nextTUrl;
+      slopeUrl = nextSUrl;
+      currentTerrainBlob = ntOff?.blob;
+      currentSlopeBlob = nsOff?.blob;
+      terrainArchive = nextTArch;
+      slopeArchive = nextSArch;
+      archives.set("terrain", terrainArchive);
+      archives.set("slope", slopeArchive);
+      sampler = new TerrainSampler(terrainArchive);
+      localStorage.setItem(LS_ACTIVE_REGION, activeRegion.slug);
+      if (map.getLayer("region-packs-active")) {
+        map.setFilter("region-packs-active", ["==", ["get", "slug"], activeRegion.slug]);
+      }
+      await reloadRasterLayers(true);
+      await updateRegionUi();
+    } catch (err) {
+      selRegion.value = activeRegion.slug;
+      regionStatusEl.textContent = err instanceof Error ? `Wechsel fehlgeschlagen: ${err.message}` : "Region nicht verfügbar (offline?).";
+    } finally {
+      selRegion.disabled = false;
+    }
   });
 
   updateBadge(syncMeta, caaml);
@@ -579,6 +853,7 @@ async function bootstrap(): Promise<void> {
         id: "hillshade-layer",
         type: "hillshade",
         source: "terrain-dem-hillshade",
+        minzoom: terrainHeader.minZoom,
         layout: { visibility: chkHill ? "visible" : "none" },
         paint: {
           "hillshade-exaggeration": 0.55,
@@ -593,6 +868,7 @@ async function bootstrap(): Promise<void> {
         id: "slope-layer",
         type: "raster",
         source: "slope",
+        minzoom: slopeHeader.minZoom,
         layout: { visibility: chkSlope ? "visible" : "none" },
         paint: { "raster-opacity": slopeOpacity, "raster-resampling": "nearest" }
       },
@@ -942,46 +1218,74 @@ async function bootstrap(): Promise<void> {
   const btnSaveOffline = document.getElementById("btn-save-offline") as HTMLButtonElement;
   btnSaveOffline.addEventListener("click", async () => {
     btnSaveOffline.disabled = true;
-    offlineStatus.textContent = "Lade Karten & Daten in IndexedDB …";
+    offlineStatus.textContent = `Sichere ${activeRegion.name} in IndexedDB …`;
     try {
       const now = new Date().toISOString();
-      const [tBlob, sBlob] = await Promise.all([
-        offTerrain?.blob
-          ? Promise.resolve(offTerrain.blob)
+      const [tBlob, sBlob, ovTBlob, ovSBlob] = await Promise.all([
+        currentTerrainBlob
+          ? Promise.resolve(currentTerrainBlob)
           : fetch(terrainUrl).then((r) => {
               if (!r.ok) throw new Error(`terrain.pmtiles HTTP ${r.status}`);
               return r.blob();
             }),
-        offSlope?.blob
-          ? Promise.resolve(offSlope.blob)
+        currentSlopeBlob
+          ? Promise.resolve(currentSlopeBlob)
           : fetch(slopeUrl).then((r) => {
               if (!r.ok) throw new Error(`slope.pmtiles HTTP ${r.status}`);
               return r.blob();
-            })
+            }),
+        currentOvTerrainBlob
+          ? Promise.resolve(currentOvTerrainBlob)
+          : fetch(overviewTerrainUrl).then((r) => (r.ok ? r.blob() : undefined)).catch(() => undefined),
+        currentOvSlopeBlob
+          ? Promise.resolve(currentOvSlopeBlob)
+          : fetch(overviewSlopeUrl).then((r) => (r.ok ? r.blob() : undefined)).catch(() => undefined)
       ]);
       const caamlText = JSON.stringify(caaml);
       const regText = JSON.stringify(regions);
       const metaText = JSON.stringify(syncMeta);
 
       const tasks = [
-        putOfflineItem({ key: "terrain", blob: tBlob, label: "terrain.pmtiles", sizeBytes: tBlob.size, updatedAt: now }),
-        putOfflineItem({ key: "slope", blob: sBlob, label: "slope.pmtiles", sizeBytes: sBlob.size, updatedAt: now }),
+        putOfflineItem({ key: `terrain:${activeRegion.slug}`, blob: tBlob, label: `terrain: ${activeRegion.name}`, sizeBytes: tBlob.size, updatedAt: now }),
+        putOfflineItem({ key: `slope:${activeRegion.slug}`, blob: sBlob, label: `slope: ${activeRegion.name}`, sizeBytes: sBlob.size, updatedAt: now }),
         putOfflineItem({ key: "caaml", text: caamlText, label: "CAAMLv6", sizeBytes: caamlText.length, updatedAt: now }),
         putOfflineItem({ key: "regions", text: regText, label: "Mikroregionen", sizeBytes: regText.length, updatedAt: now }),
         putOfflineItem({ key: "meta", text: metaText, label: "Sync-Meta", sizeBytes: metaText.length, updatedAt: now })
       ];
+      if (ovTBlob && !currentOvTerrainBlob) {
+        tasks.push(putOfflineItem({ key: "overview_terrain", blob: ovTBlob, label: "Übersicht Gelände", sizeBytes: ovTBlob.size, updatedAt: now }));
+      }
+      if (ovSBlob && !currentOvSlopeBlob) {
+        tasks.push(putOfflineItem({ key: "overview_slope", blob: ovSBlob, label: "Übersicht Hangneigung", sizeBytes: ovSBlob.size, updatedAt: now }));
+      }
       if (zones.features.length > 0) {
         const zText = JSON.stringify(zones);
         tasks.push(putOfflineItem({ key: "zones", text: zText, label: "Schutzzonen", sizeBytes: zText.length, updatedAt: now }));
       }
       await Promise.all(tasks);
+      currentTerrainBlob = tBlob;
+      currentSlopeBlob = sBlob;
+      if (ovTBlob) currentOvTerrainBlob = ovTBlob;
+      if (ovSBlob) currentOvSlopeBlob = ovSBlob;
       await requestPersistentStorage();
       await refreshOfflineStatusText();
+      await updateRegionUi();
     } catch (err) {
       offlineStatus.textContent = err instanceof Error ? err.message : "Offline-Speicherung fehlgeschlagen.";
     } finally {
       btnSaveOffline.disabled = false;
     }
+  });
+
+  document.getElementById("btn-del-region-offline")!.addEventListener("click", async () => {
+    await Promise.all([
+      deleteOfflineItem(`terrain:${activeRegion.slug}`),
+      deleteOfflineItem(`slope:${activeRegion.slug}`)
+    ]);
+    currentTerrainBlob = undefined;
+    currentSlopeBlob = undefined;
+    await refreshOfflineStatusText();
+    await updateRegionUi();
   });
 
   document.getElementById("btn-clear-offline")!.addEventListener("click", async () => {
@@ -1248,7 +1552,7 @@ async function bootstrap(): Promise<void> {
     navigator.serviceWorker
       .register("./sw.js")
       .then(() => {
-        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v4 aktiv).";
+        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v5 aktiv).";
       })
       .catch(() => {
         swStatus.textContent = "Service Worker konnte nicht registriert werden.";

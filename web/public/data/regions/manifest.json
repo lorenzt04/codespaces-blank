@@ -1,0 +1,343 @@
+{
+  "attribution": "DGM 2,5 m Südtirol · Autonome Provinz Bozen – Amt für Landesplanung und Kartografie (CC0 1.0)",
+  "generated_at": "2026-12-28T00:48:47Z",
+  "default_region": "eisack-koenigsanger",
+  "regions": [
+    {
+      "slug": "sesvenna-reschen",
+      "name": "Sesvenna & Reschen",
+      "subtitle": "Langtaufers · Schlinig · Matsch · Weißkugel (W)",
+      "bbox_wgs84": [
+        10.371973,
+        46.584208,
+        10.789494,
+        46.866032
+      ],
+      "terrain_url": "./data/regions/sesvenna-reschen/terrain.pmtiles",
+      "slope_url": "./data/regions/sesvenna-reschen/slope.pmtiles",
+      "terrain_mb": 15.53,
+      "slope_mb": 7.63,
+      "tiles": 468,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 11,
+      "elev_max_m": 3735
+    },
+    {
+      "slug": "ortler-martell",
+      "name": "Ortler & Martell",
+      "subtitle": "Sulden · Trafoi · Stilfser Joch · Cevedale",
+      "bbox_wgs84": [
+        10.375294,
+        46.427676,
+        10.869147,
+        46.667122
+      ],
+      "terrain_url": "./data/regions/ortler-martell/terrain.pmtiles",
+      "slope_url": "./data/regions/ortler-martell/slope.pmtiles",
+      "terrain_mb": 14.23,
+      "slope_mb": 7.15,
+      "tiles": 421,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 58,
+      "elev_max_m": 3895
+    },
+    {
+      "slug": "ulten-nonsberg",
+      "name": "Ulten & Nonsberg",
+      "subtitle": "Ultental · Zufritt (O) · Laugen · Deutschnonsberg",
+      "bbox_wgs84": [
+        10.693363,
+        46.421994,
+        11.191195,
+        46.648426
+      ],
+      "terrain_url": "./data/regions/ulten-nonsberg/terrain.pmtiles",
+      "slope_url": "./data/regions/ulten-nonsberg/slope.pmtiles",
+      "terrain_mb": 15.1,
+      "slope_mb": 7.78,
+      "tiles": 463,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 252,
+      "elev_max_m": 3443
+    },
+    {
+      "slug": "schnals-oetztal",
+      "name": "Schnals & Ötztaler Süd",
+      "subtitle": "Kurzras · Similaun · Pfossental · Weißkugel (O)",
+      "bbox_wgs84": [
+        10.651329,
+        46.584161,
+        11.011216,
+        46.865904
+      ],
+      "terrain_url": "./data/regions/schnals-oetztal/terrain.pmtiles",
+      "slope_url": "./data/regions/schnals-oetztal/slope.pmtiles",
+      "terrain_mb": 12.83,
+      "slope_mb": 6.39,
+      "tiles": 379,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 528,
+      "elev_max_m": 3735
+    },
+    {
+      "slug": "texel-passeier",
+      "name": "Texelgruppe & Passeier",
+      "subtitle": "Zieltal · Pfelders · Hinterpasseier · Timmelsjoch",
+      "bbox_wgs84": [
+        10.938276,
+        46.611706,
+        11.364147,
+        46.927932
+      ],
+      "terrain_url": "./data/regions/texel-passeier/terrain.pmtiles",
+      "slope_url": "./data/regions/texel-passeier/slope.pmtiles",
+      "terrain_mb": 18.69,
+      "slope_mb": 9.41,
+      "tiles": 547,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 262,
+      "elev_max_m": 3475
+    },
+    {
+      "slug": "ridnaun-pflersch",
+      "name": "Ridnaun & Pflersch",
+      "subtitle": "Ratschings · Jaufen · Tribulaun · Brenner",
+      "bbox_wgs84": [
+        11.111187,
+        46.791702,
+        11.530033,
+        47.020293
+      ],
+      "terrain_url": "./data/regions/ridnaun-pflersch/terrain.pmtiles",
+      "slope_url": "./data/regions/ridnaun-pflersch/slope.pmtiles",
+      "terrain_mb": 13.57,
+      "slope_mb": 6.89,
+      "tiles": 406,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 14,
+      "elev_max_m": 3504
+    },
+    {
+      "slug": "pfitsch-pfunderer",
+      "name": "Pfitsch & Pfunderer Berge",
+      "subtitle": "Hochfeiler · Vals · Meransen · Wilde Kreuzspitze",
+      "bbox_wgs84": [
+        11.387226,
+        46.748613,
+        11.873876,
+        47.030975
+      ],
+      "terrain_url": "./data/regions/pfitsch-pfunderer/terrain.pmtiles",
+      "slope_url": "./data/regions/pfitsch-pfunderer/slope.pmtiles",
+      "terrain_mb": 19.79,
+      "slope_mb": 9.82,
+      "tiles": 558,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 591,
+      "elev_max_m": 3505
+    },
+    {
+      "slug": "sarntal-penser",
+      "name": "Sarntal & Penser Joch",
+      "subtitle": "Reinswald · Durnholz · Hirzer · Ifinger",
+      "bbox_wgs84": [
+        11.136803,
+        46.512661,
+        11.496169,
+        46.856841
+      ],
+      "terrain_url": "./data/regions/sarntal-penser/terrain.pmtiles",
+      "slope_url": "./data/regions/sarntal-penser/slope.pmtiles",
+      "terrain_mb": 18.57,
+      "slope_mb": 8.73,
+      "tiles": 535,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 242,
+      "elev_max_m": 2867
+    },
+    {
+      "slug": "eisack-koenigsanger",
+      "name": "Eisacktal & Königsanger",
+      "subtitle": "Kassianspitze · Latzfons · Villanderer Berg · Rittner Horn",
+      "bbox_wgs84": [
+        11.347577,
+        46.531046,
+        11.753847,
+        46.818513
+      ],
+      "terrain_url": "./data/regions/eisack-koenigsanger/terrain.pmtiles",
+      "slope_url": "./data/regions/eisack-koenigsanger/slope.pmtiles",
+      "terrain_mb": 17.58,
+      "slope_mb": 8.29,
+      "tiles": 512,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 367,
+      "elev_max_m": 2740
+    },
+    {
+      "slug": "ahrntal-taufers",
+      "name": "Ahrntal & Tauferer Tal",
+      "subtitle": "Prettau · Kasern · Weißenbach · Zillertaler Kamm",
+      "bbox_wgs84": [
+        11.785537,
+        46.826444,
+        12.295552,
+        47.106481
+      ],
+      "terrain_url": "./data/regions/ahrntal-taufers/terrain.pmtiles",
+      "slope_url": "./data/regions/ahrntal-taufers/slope.pmtiles",
+      "terrain_mb": 15.98,
+      "slope_mb": 7.98,
+      "tiles": 456,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 825,
+      "elev_max_m": 3493
+    },
+    {
+      "slug": "rieserferner-antholz",
+      "name": "Rieserferner & Antholz",
+      "subtitle": "Rein · Staller Sattel · Gsies",
+      "bbox_wgs84": [
+        11.807894,
+        46.725993,
+        12.344521,
+        46.984467
+      ],
+      "terrain_url": "./data/regions/rieserferner-antholz/terrain.pmtiles",
+      "slope_url": "./data/regions/rieserferner-antholz/slope.pmtiles",
+      "terrain_mb": 17.76,
+      "slope_mb": 8.32,
+      "tiles": 548,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 761,
+      "elev_max_m": 3430
+    },
+    {
+      "slug": "plose-geisler-groeden",
+      "name": "Plose, Geisler & Gröden",
+      "subtitle": "Villnöss · Würzjoch · Puez · Wolkenstein",
+      "bbox_wgs84": [
+        11.495788,
+        46.51914,
+        11.945259,
+        46.82073
+      ],
+      "terrain_url": "./data/regions/plose-geisler-groeden/terrain.pmtiles",
+      "slope_url": "./data/regions/plose-geisler-groeden/slope.pmtiles",
+      "terrain_mb": 20.46,
+      "slope_mb": 9.36,
+      "tiles": 597,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 364,
+      "elev_max_m": 3173
+    },
+    {
+      "slug": "schlern-rosengarten-latemar",
+      "name": "Schlern, Rosengarten & Latemar",
+      "subtitle": "Seiser Alm · Langkofel · Eggental · Karerpass",
+      "bbox_wgs84": [
+        11.40743,
+        46.318797,
+        11.894667,
+        46.611163
+      ],
+      "terrain_url": "./data/regions/schlern-rosengarten-latemar/terrain.pmtiles",
+      "slope_url": "./data/regions/schlern-rosengarten-latemar/slope.pmtiles",
+      "terrain_mb": 13.68,
+      "slope_mb": 5.7,
+      "tiles": 415,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 286,
+      "elev_max_m": 3173
+    },
+    {
+      "slug": "fanes-prags-kronplatz",
+      "name": "Fanes, Prags & Kronplatz",
+      "subtitle": "St. Vigil · Sennes · Pragser Dolomiten · Corvara",
+      "bbox_wgs84": [
+        11.803645,
+        46.49437,
+        12.270302,
+        46.82159
+      ],
+      "terrain_url": "./data/regions/fanes-prags-kronplatz/terrain.pmtiles",
+      "slope_url": "./data/regions/fanes-prags-kronplatz/slope.pmtiles",
+      "terrain_mb": 18.54,
+      "slope_mb": 7.9,
+      "tiles": 543,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 571,
+      "elev_max_m": 3151
+    },
+    {
+      "slug": "sexten-drei-zinnen",
+      "name": "Sexten & Drei Zinnen",
+      "subtitle": "Toblach · Innichen · Fischleintal · Kreuzbergpass",
+      "bbox_wgs84": [
+        12.146362,
+        46.585103,
+        12.493825,
+        46.829798
+      ],
+      "terrain_url": "./data/regions/sexten-drei-zinnen/terrain.pmtiles",
+      "slope_url": "./data/regions/sexten-drei-zinnen/slope.pmtiles",
+      "terrain_mb": 8.75,
+      "slope_mb": 3.86,
+      "tiles": 266,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 1102,
+      "elev_max_m": 3151
+    },
+    {
+      "slug": "unterland-bozen-mendel",
+      "name": "Bozen, Unterland & Mendel",
+      "subtitle": "Kaltern · Weiß-/Schwarzhorn · Trudner Horn",
+      "bbox_wgs84": [
+        11.084923,
+        46.210943,
+        11.517699,
+        46.588703
+      ],
+      "terrain_url": "./data/regions/unterland-bozen-mendel/terrain.pmtiles",
+      "slope_url": "./data/regions/unterland-bozen-mendel/slope.pmtiles",
+      "terrain_mb": 17.16,
+      "slope_mb": 7.65,
+      "tiles": 539,
+      "quant_m": 0.5,
+      "min_zoom": 11,
+      "max_zoom": 14,
+      "elev_min_m": 204,
+      "elev_max_m": 2440
+    }
+  ]
+}

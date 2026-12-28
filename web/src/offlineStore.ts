@@ -1,6 +1,17 @@
 import type { RangeResponse, Source } from "pmtiles";
 
-export type PackKey = "terrain" | "slope" | "caaml" | "regions" | "osm" | "zones" | "meta";
+export type PackKey =
+  | "terrain"
+  | "slope"
+  | "caaml"
+  | "regions"
+  | "osm"
+  | "zones"
+  | "meta"
+  | "overview_terrain"
+  | "overview_slope"
+  | `terrain:${string}`
+  | `slope:${string}`;
 
 export interface OfflineRecord {
   key: PackKey;
@@ -75,6 +86,20 @@ export async function listOfflineRecords(): Promise<Omit<OfflineRecord, "blob" |
         );
       };
       req.onerror = () => reject(req.error ?? new Error("Auflisten aus IndexedDB fehlgeschlagen."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function deleteOfflineItem(key: PackKey): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Löschen aus IndexedDB fehlgeschlagen."));
     });
   } finally {
     db.close();

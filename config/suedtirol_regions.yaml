@@ -1,0 +1,94 @@
+work_crs: "EPSG:25832"
+work_resolution_m: 5.0
+smooth_sigma_m: 4.0
+wcs_base_url: "https://geoservices9.civis.bz.it/geoserver/ows"
+wcs_coverage_id: "p_bz-Elevation__DigitalTerrainModel-2.5m"
+wcs_chunk_m: 5000.0
+wcs_overlap_m: 25.0
+tile_size: 256
+min_zoom: 11
+max_zoom: 14
+max_pmtiles_mb: 23.5
+
+slope_classes:
+  - min_deg: 27.0
+    label: "27-30°"
+    rgba: [255, 243, 128, 70]
+  - min_deg: 30.0
+    label: "30-35°"
+    rgba: [250, 224, 25, 145]
+  - min_deg: 35.0
+    label: "35-40°"
+    rgba: [243, 146, 0, 165]
+  - min_deg: 40.0
+    label: "40-45°"
+    rgba: [227, 26, 28, 180]
+  - min_deg: 45.0
+    label: "45°+"
+    rgba: [142, 36, 170, 195]
+
+regions:
+  - slug: "sesvenna-reschen"
+    name: "Sesvenna & Reschen"
+    subtitle: "Langtaufers · Schlinig · Matsch · Weißkugel (W)"
+    bbox_wgs84: [10.38, 46.59, 10.78, 46.86]
+  - slug: "ortler-martell"
+    name: "Ortler & Martell"
+    subtitle: "Sulden · Trafoi · Stilfser Joch · Cevedale"
+    bbox_wgs84: [10.38, 46.43, 10.86, 46.66]
+  - slug: "ulten-nonsberg"
+    name: "Ulten & Nonsberg"
+    subtitle: "Ultental · Zufritt (O) · Laugen · Deutschnonsberg"
+    bbox_wgs84: [10.70, 46.38, 11.18, 46.64]
+  - slug: "schnals-oetztal"
+    name: "Schnals & Ötztaler Süd"
+    subtitle: "Kurzras · Similaun · Pfossental · Weißkugel (O)"
+    bbox_wgs84: [10.66, 46.59, 11.00, 46.86]
+  - slug: "texel-passeier"
+    name: "Texelgruppe & Passeier"
+    subtitle: "Zieltal · Pfelders · Hinterpasseier · Timmelsjoch"
+    bbox_wgs84: [10.95, 46.62, 11.35, 46.92]
+  - slug: "ridnaun-pflersch"
+    name: "Ridnaun & Pflersch"
+    subtitle: "Ratschings · Jaufen · Tribulaun · Brenner"
+    bbox_wgs84: [11.12, 46.80, 11.52, 47.02]
+  - slug: "pfitsch-pfunderer"
+    name: "Pfitsch & Pfunderer Berge"
+    subtitle: "Hochfeiler · Vals · Meransen · Wilde Kreuzspitze"
+    bbox_wgs84: [11.40, 46.76, 11.86, 47.02]
+  - slug: "sarntal-penser"
+    name: "Sarntal & Penser Joch"
+    subtitle: "Reinswald · Durnholz · Hirzer · Ifinger"
+    bbox_wgs84: [11.15, 46.52, 11.48, 46.85]
+  - slug: "eisack-koenigsanger"
+    name: "Eisacktal & Königsanger"
+    subtitle: "Kassianspitze · Latzfons · Villanderer Berg · Rittner Horn"
+    bbox_wgs84: [11.36, 46.54, 11.74, 46.81]
+  - slug: "ahrntal-taufers"
+    name: "Ahrntal & Tauferer Tal"
+    subtitle: "Prettau · Kasern · Weißenbach · Zillertaler Kamm"
+    bbox_wgs84: [11.80, 46.84, 12.28, 47.11]
+  - slug: "rieserferner-antholz"
+    name: "Rieserferner & Antholz"
+    subtitle: "Rein · Staller Sattel · Gsies"
+    bbox_wgs84: [11.82, 46.74, 12.33, 46.97]
+  - slug: "plose-geisler-groeden"
+    name: "Plose, Geisler & Gröden"
+    subtitle: "Villnöss · Würzjoch · Puez · Wolkenstein"
+    bbox_wgs84: [11.51, 46.53, 11.93, 46.81]
+  - slug: "schlern-rosengarten-latemar"
+    name: "Schlern, Rosengarten & Latemar"
+    subtitle: "Seiser Alm · Langkofel · Eggental · Karerpass"
+    bbox_wgs84: [11.42, 46.33, 11.88, 46.60]
+  - slug: "fanes-prags-kronplatz"
+    name: "Fanes, Prags & Kronplatz"
+    subtitle: "St. Vigil · Sennes · Pragser Dolomiten · Corvara"
+    bbox_wgs84: [11.82, 46.48, 12.25, 46.81]
+  - slug: "sexten-drei-zinnen"
+    name: "Sexten & Drei Zinnen"
+    subtitle: "Toblach · Innichen · Fischleintal · Kreuzbergpass"
+    bbox_wgs84: [12.16, 46.58, 12.49, 46.82]
+  - slug: "unterland-bozen-mendel"
+    name: "Bozen, Unterland & Mendel"
+    subtitle: "Kaltern · Weiß-/Schwarzhorn · Trudner Horn"
+    bbox_wgs84: [11.10, 46.21, 11.50, 46.58]

@@ -22,7 +22,12 @@ export interface CaamlBulletin {
     aspects?: string[];
     elevation?: ElevationBounds;
     validTimePeriod?: string;
+    snowpackStability?: string;
+    frequency?: string;
+    avalancheSize?: number;
+    dangerRatingValue?: string;
   }>;
+  tendency?: Array<{ highlights?: string; tendencyType?: string }>;
   avalancheActivity?: { highlights?: string; comment?: string };
   snowpackStructure?: { comment?: string };
 }
@@ -82,7 +87,7 @@ export interface AvalancheMatchResult {
   warnings: string[];
 }
 
-const DANGER_MAP: Record<string, { level: number; label: string; bg: string; fg: string }> = {
+export const DANGER_MAP: Record<string, { level: number; label: string; bg: string; fg: string }> = {
   low: { level: 1, label: "Gering", bg: "#ccff66", fg: "#1a2e05" },
   moderate: { level: 2, label: "Mäßig", bg: "#ffff00", fg: "#2b2b00" },
   considerable: { level: 3, label: "Erheblich", bg: "#ff9900", fg: "#2c1400" },
@@ -90,7 +95,7 @@ const DANGER_MAP: Record<string, { level: number; label: string; bg: string; fg:
   very_high: { level: 5, label: "Sehr groß", bg: "#171717", fg: "#ff4d4d" }
 };
 
-const PROBLEM_LABELS_DE: Record<string, string> = {
+export const PROBLEM_LABELS_DE: Record<string, string> = {
   new_snow: "Neuschnee",
   wind_slab: "Triebschnee",
   persistent_weak_layers: "Altschneeproblem",
@@ -100,9 +105,20 @@ const PROBLEM_LABELS_DE: Record<string, string> = {
   cornices: "Wächten"
 };
 
-function extractRegionId(props: Record<string, unknown>): string | null {
+export function extractRegionId(props: Record<string, unknown>): string | null {
   const raw = props.id ?? props.regionID ?? props.id_ext ?? props.code;
   return raw ? String(raw) : null;
+}
+
+export function lookupBulletinRegionName(regionId: string, caaml: CaamlData): string | null {
+  for (const b of caaml.bulletins ?? []) {
+    for (const r of b.regions ?? []) {
+      if (r.regionID && String(r.regionID) === regionId && r.name) {
+        return String(r.name);
+      }
+    }
+  }
+  return null;
 }
 
 export function validateCaamlAndRegions(
@@ -285,13 +301,14 @@ export function matchPointToBulletin(
     };
   }
 
+  const resolvedName = lookupBulletinRegionName(region.id, caaml) ?? region.name;
   const bulletin = (caaml.bulletins ?? []).find((b) =>
     (b.regions ?? []).some((r) => String(r.regionID) === region.id)
   );
   if (!bulletin) {
     return {
       regionId: region.id,
-      regionName: region.name,
+      regionName: resolvedName,
       bulletinId: null,
       publicationTime: null,
       validUntil: null,
@@ -370,7 +387,7 @@ export function matchPointToBulletin(
 
   return {
     regionId: region.id,
-    regionName: region.name,
+    regionName: resolvedName,
     bulletinId: bulletin.bulletinID ?? null,
     publicationTime: bulletin.publicationTime ?? null,
     validUntil,

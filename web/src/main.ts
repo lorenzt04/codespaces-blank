@@ -39,6 +39,7 @@ import {
   type ZoneFeatureCollection
 } from "./solarAndRoute";
 import { ASPECT_LABELS_DE, slopeClassBadge, TerrainSampler } from "./terrainSampler";
+import { setupOverviewController } from "./avalancheOverview";
 
 const EMPTY_PNG_BYTES = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
@@ -416,6 +417,7 @@ async function bootstrap(): Promise<void> {
   let caaml: CaamlData = loadedCaaml;
   let regions: MicroRegionsGeoJson = loadedRegions;
   let syncMeta: SyncMeta = loadedMeta;
+  let syncOverviewData: () => void = () => {};
 
   let cachedOsm: OsmOverlayBundle | null = null;
   if (offOsm?.text) {
@@ -970,7 +972,26 @@ async function bootstrap(): Promise<void> {
       }
     });
 
-    map.fitBounds(bounds, { padding: 50, duration: 400 });
+    const overviewCtrl = setupOverviewController({
+      map,
+      getData: () => ({ caaml, regions, treelineM }),
+      regionsCheckboxId: 'chk-regions',
+      onEnterPlanner: () => {
+        if (is3d && map.getSource("terrain-dem-3d")) {
+          map.setTerrain({ source: "terrain-dem-3d", exaggeration: 1.15 });
+        }
+      },
+      onOpenRegionInPlanner: (_regionId, regBbox) => {
+        if (!regBbox) return;
+        const cLon = (regBbox[0][0] + regBbox[1][0]) * 0.5;
+        const cLat = (regBbox[0][1] + regBbox[1][1]) * 0.5;
+        const best = pickBestRegion(cLon, cLat, activeRegion.slug);
+        if (best && best.slug !== activeRegion.slug) void syncActiveRegion(best, false);
+        map.fitBounds(regBbox, { padding: 48, duration: 500 });
+      }
+    });
+    syncOverviewData = () => overviewCtrl.refresh();
+    overviewCtrl.applyMode("overview", true);
     applySunToHillshade();
   });
 
@@ -1033,13 +1054,13 @@ async function bootstrap(): Promise<void> {
   });
 
   map.on("moveend", () => {
-    if (useCustomTerrain || map.getZoom() < 10.5) return;
+    if (document.body.classList.contains("mode-overview") || useCustomTerrain || map.getZoom() < 10.5) return;
     const c = map.getCenter();
     const best = pickBestRegion(c.lng, c.lat, activeRegion.slug);
     if (best && best.slug !== activeRegion.slug) void syncActiveRegion(best, false);
   });
 
-  updateBadge(syncMeta, caaml);
+  updateBadge(syncMeta, caaml); syncOverviewData();
   void refreshOfflineStatusText();
 
   const inpTreeline = document.getElementById("inp-treeline") as HTMLInputElement;
@@ -1312,6 +1333,7 @@ async function bootstrap(): Promise<void> {
   }
 
   map.on("click", (e) => {
+    if (document.body.classList.contains("mode-overview")) return;
     if (planningMode) {
       plannedCoords.push([e.lngLat.lng, e.lngLat.lat]);
       void refreshPlannedRoute();
@@ -1584,7 +1606,8 @@ async function bootstrap(): Promise<void> {
       (map.getSource("regions") as maplibregl.GeoJSONSource | undefined)?.setData(
         regions as unknown as GeoJSON.FeatureCollection
       );
-      updateBadge(syncMeta, caaml);
+      syncOverviewData();
+      updateBadge(syncMeta, caaml); syncOverviewData();
       void refreshOfflineStatusText();
       if (lastPoint) void inspectPoint(lastPoint.lon, lastPoint.lat);
       avSyncStatus.textContent = `OK: ${check.bulletinCount} Bulletins, ${check.matchedCount} Regionen verknüpft & offline gesichert.`;
@@ -1651,7 +1674,7 @@ async function bootstrap(): Promise<void> {
         putOfflineItem({ key: "caaml", text, label: file.name, sizeBytes: text.length, updatedAt: now }),
         putOfflineItem({ key: "meta", text: JSON.stringify(syncMeta), label: "Sync-Meta", sizeBytes: JSON.stringify(syncMeta).length, updatedAt: now })
       ]);
-      updateBadge(syncMeta, caaml);
+      updateBadge(syncMeta, caaml); syncOverviewData();
       void refreshOfflineStatusText();
       if (lastPoint) void inspectPoint(lastPoint.lon, lastPoint.lat);
       importStatus.textContent = `CAAMLv6 importiert (${parsed.bulletins.length} Bulletins).`;
@@ -1674,6 +1697,7 @@ async function bootstrap(): Promise<void> {
       (map.getSource("regions") as maplibregl.GeoJSONSource | undefined)?.setData(
         regions as unknown as GeoJSON.FeatureCollection
       );
+      syncOverviewData();
       void refreshOfflineStatusText();
       if (lastPoint) void inspectPoint(lastPoint.lon, lastPoint.lat);
       importStatus.textContent = `Mikroregionen importiert (${parsed.features.length} Polygone).`;
@@ -1793,7 +1817,7 @@ async function bootstrap(): Promise<void> {
     navigator.serviceWorker
       .register("./sw.js")
       .then(() => {
-        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v5 aktiv).";
+        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v6 aktiv).";
       })
       .catch(() => {
         swStatus.textContent = "Service Worker konnte nicht registriert werden.";

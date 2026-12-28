@@ -1,0 +1,367 @@
+/* Modus-Umschaltung: Lawinenlage (Landing Page) vs. Tourenplaner */
+body.mode-overview #slope-card,
+body.mode-overview #route-bar,
+body.mode-overview #hint-pill,
+body.mode-overview #layer-panel,
+body.mode-overview #btn-plan,
+body.mode-overview #btn-3d,
+body.mode-overview #btn-fit,
+body.mode-overview #btn-layers {
+  display: none !important;
+}
+
+body.mode-planner #av-hover-tip,
+body.mode-planner #av-detail-panel,
+body.mode-planner #av-legend {
+  display: none !important;
+}
+
+.av-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  margin: 0 6px;
+}
+
+.av-mode-btn {
+  border: 0;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.av-mode-btn:hover {
+  color: #f8fafc;
+}
+
+.av-mode-btn.active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+/* Hover-Tooltip (Desktop) */
+#av-hover-tip {
+  position: fixed;
+  z-index: 45;
+  pointer-events: none;
+  width: 288px;
+  max-width: calc(100vw - 20px);
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #e2e8f0;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+#av-hover-tip.hidden,
+#av-detail-panel.hidden {
+  display: none;
+}
+
+.av-tip-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.av-tip-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.av-tip-code {
+  font-size: 10px;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
+.av-level-pill {
+  flex-shrink: 0;
+  border-radius: 7px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+
+.av-danger-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.78);
+  margin-bottom: 8px;
+}
+
+.av-danger-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.av-expired-tag {
+  color: #fbbf24;
+  font-weight: 600;
+  font-size: 10.5px;
+}
+
+.av-prob-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.av-prob-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.62);
+}
+
+.av-prob-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.av-prob-name {
+  font-weight: 600;
+  color: #f8fafc;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.av-prob-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.av-chip {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.av-prob-viz {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.av-tip-foot {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  color: #7dd3fc;
+  font-size: 10.5px;
+  text-align: center;
+}
+
+/* Detail-Drawer (Klick) */
+#av-detail-panel {
+  position: fixed;
+  top: 64px;
+  left: 12px;
+  z-index: 42;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.95);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 14px;
+  padding: 14px;
+  color: #e2e8f0;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.av-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.av-detail-title {
+  margin: 0;
+  font-size: 15px;
+  color: #f8fafc;
+}
+
+.av-detail-section {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.av-detail-section h4 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.av-detail-text {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 12px;
+  white-space: pre-line;
+}
+
+.av-detail-highlight {
+  margin: 0 0 6px;
+  font-weight: 600;
+  color: #f8fafc;
+  font-size: 12.5px;
+}
+
+.av-open-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: #0284c7;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.av-open-btn:hover {
+  background: #0369a1;
+}
+
+/* Legende unten */
+#av-legend {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #e2e8f0;
+  font-size: 11px;
+}
+
+.av-leg-levels,
+.av-leg-probs,
+.av-leg-scope {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.av-leg-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-weight: 700;
+  font-size: 10.5px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+
+.av-leg-prob {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #cbd5e1;
+  font-size: 10.5px;
+}
+
+.av-scope-btn {
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(30, 41, 59, 0.8);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.av-scope-btn.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+@media (hover: none) {
+  #av-hover-tip {
+    display: none !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .av-mode-switch {
+    margin: 0;
+  }
+  .av-mode-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  #av-detail-panel {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 58vh;
+  }
+  #av-legend {
+    bottom: 8px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .av-leg-probs {
+    display: none;
+  }
+}

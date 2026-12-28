@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <title>Skitourenplaner Südtirol &amp; Stubai</title>
   </head>
-  <body>
+  <body class="mode-overview">
     <div id="map"></div>
 
     <header class="topbar">
@@ -16,6 +16,10 @@
         <span class="brand-title">Skitour Euregio</span>
         <span id="data-badge" class="demo-pill">DEMO-DATEN</span>
       </div>
+      <nav class="av-mode-switch" role="tablist" aria-label="Ansicht">
+        <button id="tab-overview" class="av-mode-btn active" role="tab" aria-selected="true">Lawinenlage</button>
+        <button id="tab-planner" class="av-mode-btn" role="tab" aria-selected="false">Tourenplaner</button>
+      </nav>
       <div class="topbar-actions">
         <div class="period-switch" role="group" aria-label="Tageszeit">
           <button class="chip-btn active" data-period="all_day">Tag</button>

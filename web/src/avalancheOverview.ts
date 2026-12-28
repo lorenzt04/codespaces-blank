@@ -11,6 +11,7 @@ import {
   type MicroRegionsGeoJson,
   type TimePeriod
 } from "./avalancheMatcher";
+import { SKI_NORDIC_LAYER_IDS, SKI_PISTE_LAYER_IDS } from "./pisteLayer";
 import "./overview.css";
 
 export type AppMode = "overview" | "planner" | "nordic";
@@ -753,7 +754,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
       refreshData();
       setLayerVis(["av-overview-fill", "av-overview-outline", "av-overview-bz-outline", "av-overview-hover"], true);
       setLayerVis(
-        ["hillshade-layer", "overview-hillshade-layer", "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline", "skipisten-piste-casing", "skipisten-piste-line", "skipisten-freeride-line", "skipisten-lift-casing", "skipisten-lift-line", "skipisten-nordic-casing", "skipisten-nordic-line"],
+        ["hillshade-layer", "overview-hillshade-layer", "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline", ...SKI_PISTE_LAYER_IDS, ...SKI_NORDIC_LAYER_IDS],
         false
       );
       map.setTerrain(null);
@@ -778,7 +779,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
       const osmOn = (document.getElementById("chk-osm") as HTMLInputElement | null)?.checked ?? true;
       const pistesOn = (document.getElementById("chk-pistes") as HTMLInputElement | null)?.checked ?? true;
       setLayerVis(["osm-layer"], osmOn);
-      setLayerVis(["skipisten-piste-casing", "skipisten-piste-line", "skipisten-freeride-line", "skipisten-lift-casing", "skipisten-lift-line", "pistes-layer"], pistesOn);
+      setLayerVis([...SKI_PISTE_LAYER_IDS, "pistes-layer"], pistesOn);
       setLayerVis(["skitours-layer"], (document.getElementById("chk-skitours") as HTMLInputElement | null)?.checked ?? true);
       setLayerVis(["trails-layer"], (document.getElementById("chk-trails") as HTMLInputElement | null)?.checked ?? true);
       setLayerVis(["zones-fill", "zones-outline"], (document.getElementById("chk-zones") as HTMLInputElement | null)?.checked ?? true);
@@ -792,7 +793,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
         ["av-overview-fill", "av-overview-outline", "av-overview-bz-outline", "av-overview-hover",
          "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline",
          "zones-fill", "zones-outline", "pistes-layer", "skitours-layer",
-         "skipisten-piste-casing", "skipisten-piste-line", "skipisten-freeride-line", "skipisten-lift-casing", "skipisten-lift-line"],
+         ...SKI_PISTE_LAYER_IDS],
         false
       );
       setLayerVis(["osm-layer", "skipisten-nordic-casing", "skipisten-nordic-line"], true);

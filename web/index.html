@@ -35,6 +35,12 @@
         <button id="btn-close-layers" class="icon-btn" aria-label="Schließen">×</button>
       </div>
 
+      <div class="section-label">Tourenregion (Südtirol · 16 Pakete)</div>
+      <select id="sel-region" class="text-inp" style="margin-top:4px;margin-bottom:6px;"></select>
+      <div id="region-status" class="status-text">Lade Regionen …</div>
+      <button id="btn-fit-all" class="wide-btn secondary-btn">Ganz Südtirol (Übersicht)</button>
+      <div class="divider"></div>
+
       <label class="toggle-row">
         <span>Hangneigung (LiDAR/DTM)</span>
         <input type="checkbox" id="chk-slope" checked />
@@ -91,6 +97,7 @@
       <div class="section-label">Offline-Paket &amp; Speicher</div>
       <div id="offline-status" class="status-text">Prüfe lokalen Speicher …</div>
       <button id="btn-save-offline" class="wide-btn">Aktuellen Stand offline sichern</button>
+      <button id="btn-del-region-offline" class="wide-btn secondary-btn">Nur aktive Region offline löschen</button>
       <button id="btn-clear-offline" class="wide-btn secondary-btn">Offline-Speicher leeren</button>
       <div id="sw-status" class="status-text"></div>
 

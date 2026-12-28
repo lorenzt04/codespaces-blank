@@ -516,26 +516,155 @@ async function bootstrap(): Promise<void> {
   if (overviewTerrainArchive) archives.set("overview-terrain", overviewTerrainArchive);
   if (overviewSlopeArchive) archives.set("overview-slope", overviewSlopeArchive);
 
+  function computeEdgeSmearMask(data: Uint8ClampedArray, size = 256, minRun = 6): Uint8Array {
+    const px = new Int32Array(size * size);
+    for (let i = 0; i < size * size; i++) {
+      const o = i * 4;
+      px[i] = (data[o] << 16) | (data[o + 1] << 8) | data[o + 2];
+    }
+    const mask = new Uint8Array(size * size);
+    for (let cx = 0; cx < size; cx++) {
+      const tv = px[cx];
+      let rt = 1;
+      while (rt < size && px[rt * size + cx] === tv) rt++;
+      if (rt >= minRun) for (let ry = 0; ry < rt; ry++) mask[ry * size + cx] = 1;
+      const bv = px[(size - 1) * size + cx];
+      let rb = 1;
+      while (rb < size && px[(size - 1 - rb) * size + cx] === bv) rb++;
+      if (rb >= minRun) for (let ry = size - rb; ry < size; ry++) mask[ry * size + cx] = 1;
+    }
+    for (let ry = 0; ry < size; ry++) {
+      const row = ry * size;
+      const lv = px[row];
+      let rl = 1;
+      while (rl < size && px[row + rl] === lv) rl++;
+      if (rl >= minRun) for (let cx = 0; cx < rl; cx++) mask[row + cx] = 1;
+      const rv = px[row + size - 1];
+      let rr = 1;
+      while (rr < size && px[row + size - 1 - rr] === rv) rr++;
+      if (rr >= minRun) for (let cx = size - rr; cx < size; cx++) mask[row + cx] = 1;
+    }
+    return mask;
+  }
+
+  function tileFullyInside(r: RegionPack, z: number, x: number, y: number, padDeg = 0.015): boolean {
+    const [tw, ts, te, tn] = tileBoundsWgs84(z, x, y);
+    const [rw, rs, re, rn] = r.bbox_wgs84;
+    return tw >= rw + padDeg && te <= re - padDeg && ts >= rs + padDeg && tn <= rn - padDeg;
+  }
+
+  async function decodeTileBitmap(bytes: ArrayBuffer): Promise<ImageBitmap> {
+    const blob = new Blob([bytes], { type: "image/png" });
+    try {
+      return await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    } catch {
+      return await createImageBitmap(blob);
+    }
+  }
+
+  async function mergeSeamTerrain(z: number, x: number, y: number, items: { reg: RegionPack; data: ArrayBuffer }[]): Promise<ArrayBuffer> {
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    const parts: { reg: RegionPack; data: Uint8ClampedArray; mask: Uint8Array }[] = [];
+    for (const it of items) {
+      const bmp = await decodeTileBitmap(it.data);
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(bmp, 0, 0, size, size);
+      bmp.close();
+      const d = new Uint8ClampedArray(ctx.getImageData(0, 0, size, size).data);
+      parts.push({ reg: it.reg, data: d, mask: computeEdgeSmearMask(d, size, 6) });
+    }
+    const [tw, ts, te, tn] = tileBoundsWgs84(z, x, y);
+    const out = ctx.createImageData(size, size);
+    const dst = out.data;
+    for (let py = 0; py < size; py++) {
+      const lat = tn - ((py + 0.5) / size) * (tn - ts);
+      for (let px = 0; px < size; px++) {
+        const lon = tw + ((px + 0.5) / size) * (te - tw);
+        const i = py * size + px;
+        let p1 = -1, m1 = -1e9, p2 = -1, m2 = -1e9;
+        for (let k = 0; k < parts.length; k++) {
+          const m = regionMargin(parts[k].reg, lon, lat);
+          if (parts[k].mask[i] === 0 && m > -0.002 && m > m1) { m1 = m; p1 = k; }
+          if (m > m2) { m2 = m; p2 = k; }
+        }
+        const win = p1 >= 0 ? p1 : p2;
+        const o = i * 4;
+        const sd = parts[win].data;
+        dst[o] = sd[o];
+        dst[o + 1] = sd[o + 1];
+        dst[o + 2] = sd[o + 2];
+        dst[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+    const blob = await new Promise<Blob>((res, rej) =>
+      canvas.toBlob((b) => (b ? res(b) : rej(new Error("PNG-Merge fehlgeschlagen"))), "image/png")
+    );
+    return await blob.arrayBuffer();
+  }
+
+  async function mergeSeamSlope(items: { reg: RegionPack; data: ArrayBuffer }[]): Promise<ArrayBuffer> {
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, size, size);
+    for (let k = items.length - 1; k >= 0; k--) {
+      const bmp = await decodeTileBitmap(items[k].data);
+      ctx.drawImage(bmp, 0, 0, size, size);
+      bmp.close();
+    }
+    const blob = await new Promise<Blob>((res, rej) =>
+      canvas.toBlob((b) => (b ? res(b) : rej(new Error("Slope-Merge fehlgeschlagen"))), "image/png")
+    );
+    return await blob.arrayBuffer();
+  }
+
   maplibregl.addProtocol("localpm", async (params) => {
     const clean = params.url.replace("localpm://", "").split("?")[0];
     const [name, zStr, xStr, yStr] = clean.split("/");
     const z = Number(zStr), x = Number(xStr), y = Number(yStr);
     if ((name === "terrain" && !useCustomTerrain) || (name === "slope" && !useCustomSlope)) {
-      if (z < 11) {
+      if (z < 13) {
         const ov = archives.get(name === "terrain" ? "overview-terrain" : "overview-slope");
         const t = ov ? await ov.getZxy(z, x, y) : undefined;
         if (t) return { data: t.data.slice(0) };
         if (name === "slope") return { data: EMPTY_PNG_BYTES.slice().buffer };
         throw new Error(`Kachel außerhalb des Gebiets: ${z}/${x}/${y}`);
       }
-      for (const reg of getTileCandidates(z, x, y)) {
+      const cands = getTileCandidates(z, x, y);
+      const interior = cands.find((r) => tileFullyInside(r, z, x, y));
+      if (interior) {
         try {
-          const arch = await getPooledArchive(reg, name as "terrain" | "slope");
+          const arch = await getPooledArchive(interior, name as "terrain" | "slope");
           const t = await arch.getZxy(z, x, y);
           if (t) return { data: t.data.slice(0) };
         } catch {
-          // Nächste überlappende Region versuchen
+          // Weiter mit Mehrfach-Suche
         }
+      }
+      const fetched: { reg: RegionPack; data: ArrayBuffer }[] = [];
+      for (const reg of cands) {
+        try {
+          const arch = await getPooledArchive(reg, name as "terrain" | "slope");
+          const t = await arch.getZxy(z, x, y);
+          if (t) fetched.push({ reg, data: t.data.slice(0) });
+        } catch {
+          // Nächste Region versuchen
+        }
+      }
+      if (fetched.length === 1) return { data: fetched[0].data };
+      if (fetched.length > 1) {
+        return {
+          data: name === "terrain"
+            ? await mergeSeamTerrain(z, x, y, fetched)
+            : await mergeSeamSlope(fetched)
+        };
       }
       if (name === "slope") return { data: EMPTY_PNG_BYTES.slice().buffer };
       throw new Error(`Kachel außerhalb des Gebiets: ${z}/${x}/${y}`);
@@ -590,14 +719,10 @@ async function bootstrap(): Promise<void> {
       sources: {
         osm: {
           type: "raster",
-          tiles: [
-            "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-            "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-            "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"
-          ],
+          tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
           tileSize: 256,
           maxzoom: 19,
-          attribution: "© OpenStreetMap-Mitwirkende, © CARTO"
+          attribution: "© OpenStreetMap-Mitwirkende"
         },
         "terrain-dem-hillshade": makeTerrainSource(archiveVersion),
         "terrain-dem-3d": makeTerrainSource(archiveVersion),
@@ -752,8 +877,8 @@ async function bootstrap(): Promise<void> {
   void updateRegionUi();
 
   map.on("load", async () => {
-    if (map.getLayer("hillshade-layer")) map.setLayerZoomRange("hillshade-layer", terrainHeader.minZoom, 24);
-    if (map.getLayer("slope-layer")) map.setLayerZoomRange("slope-layer", slopeHeader.minZoom, 24);
+    if (map.getLayer("hillshade-layer")) map.setLayerZoomRange("hillshade-layer", useCustomTerrain ? terrainHeader.minZoom : 13, 24);
+    if (map.getLayer("slope-layer")) map.setLayerZoomRange("slope-layer", useCustomSlope ? slopeHeader.minZoom : 13, 24);
     const chkHillEl = document.getElementById("chk-hillshade") as HTMLInputElement;
     const chkSlopeEl = document.getElementById("chk-slope") as HTMLInputElement;
     const rngOpEl = document.getElementById("rng-slope-opacity") as HTMLInputElement;
@@ -776,7 +901,7 @@ async function bootstrap(): Promise<void> {
           type: "hillshade",
           source: "overview-terrain",
           minzoom: oh.minZoom,
-          maxzoom: 11,
+          maxzoom: 13,
           layout: { visibility: chkHillEl.checked ? "visible" : "none" },
           paint: {
             "hillshade-exaggeration": 0.5,
@@ -806,7 +931,7 @@ async function bootstrap(): Promise<void> {
           type: "raster",
           source: "overview-slope",
           minzoom: osh.minZoom,
-          maxzoom: 11,
+          maxzoom: 13,
           layout: { visibility: chkSlopeEl.checked ? "visible" : "none" },
           paint: { "raster-opacity": Number(rngOpEl.value), "raster-resampling": "nearest" }
         },
@@ -961,7 +1086,7 @@ async function bootstrap(): Promise<void> {
         id: "hillshade-layer",
         type: "hillshade",
         source: "terrain-dem-hillshade",
-        minzoom: terrainHeader.minZoom,
+        minzoom: useCustomTerrain ? terrainHeader.minZoom : 13,
         layout: { visibility: chkHill ? "visible" : "none" },
         paint: {
           "hillshade-exaggeration": 0.55,
@@ -976,7 +1101,7 @@ async function bootstrap(): Promise<void> {
         id: "slope-layer",
         type: "raster",
         source: "slope",
-        minzoom: slopeHeader.minZoom,
+        minzoom: useCustomSlope ? slopeHeader.minZoom : 13,
         layout: { visibility: chkSlope ? "visible" : "none" },
         paint: { "raster-opacity": slopeOpacity, "raster-resampling": "nearest" }
       },

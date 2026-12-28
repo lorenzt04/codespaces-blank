@@ -40,6 +40,8 @@ import {
 } from "./solarAndRoute";
 import { ASPECT_LABELS_DE, slopeClassBadge, TerrainSampler } from "./terrainSampler";
 import { setupOverviewController } from "./avalancheOverview";
+import { SKI_PISTE_LAYER_IDS, setupSkipistenLayer } from "./pisteLayer";
+import { setupNordicMode } from "./nordicMode";
 
 const EMPTY_PNG_BYTES = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
@@ -972,6 +974,8 @@ async function bootstrap(): Promise<void> {
       }
     });
 
+    setupNordicMode(map);
+    setupSkipistenLayer(map);
     const overviewCtrl = setupOverviewController({
       map,
       getData: () => ({ caaml, regions, treelineM }),
@@ -1054,7 +1058,7 @@ async function bootstrap(): Promise<void> {
   });
 
   map.on("moveend", () => {
-    if (document.body.classList.contains("mode-overview") || useCustomTerrain || map.getZoom() < 10.5) return;
+    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic") || useCustomTerrain || map.getZoom() < 10.5) return;
     const c = map.getCenter();
     const best = pickBestRegion(c.lng, c.lat, activeRegion.slug);
     if (best && best.slug !== activeRegion.slug) void syncActiveRegion(best, false);
@@ -1333,7 +1337,7 @@ async function bootstrap(): Promise<void> {
   }
 
   map.on("click", (e) => {
-    if (document.body.classList.contains("mode-overview")) return;
+    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic")) return;
     if (planningMode) {
       plannedCoords.push([e.lngLat.lng, e.lngLat.lat]);
       void refreshPlannedRoute();
@@ -1452,7 +1456,7 @@ async function bootstrap(): Promise<void> {
     setVisibility(["zones-fill", "zones-outline"], (e.target as HTMLInputElement).checked);
   });
   (document.getElementById("chk-pistes") as HTMLInputElement).addEventListener("change", (e) => {
-    setVisibility(["pistes-layer"], (e.target as HTMLInputElement).checked);
+    setVisibility(["pistes-layer", ...SKI_PISTE_LAYER_IDS], (e.target as HTMLInputElement).checked);
   });
   (document.getElementById("chk-skitours") as HTMLInputElement).addEventListener("change", (e) => {
     setVisibility(["skitours-layer"], (e.target as HTMLInputElement).checked);
@@ -1817,7 +1821,7 @@ async function bootstrap(): Promise<void> {
     navigator.serviceWorker
       .register("./sw.js")
       .then(() => {
-        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v6 aktiv).";
+        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v8 aktiv).";
       })
       .catch(() => {
         swStatus.textContent = "Service Worker konnte nicht registriert werden.";

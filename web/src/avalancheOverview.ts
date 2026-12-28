@@ -13,7 +13,7 @@ import {
 } from "./avalancheMatcher";
 import "./overview.css";
 
-export type AppMode = "overview" | "planner";
+export type AppMode = "overview" | "planner" | "nordic";
 
 interface OverviewProblem {
   problemType: string;
@@ -741,16 +741,19 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
     currentMode = mode;
     document.body.classList.toggle("mode-overview", mode === "overview");
     document.body.classList.toggle("mode-planner", mode === "planner");
+    document.body.classList.toggle("mode-nordic", mode === "nordic");
     document.getElementById("tab-overview")?.classList.toggle("active", mode === "overview");
     document.getElementById("tab-planner")?.classList.toggle("active", mode === "planner");
+    document.getElementById("tab-nordic")?.classList.toggle("active", mode === "nordic");
     document.getElementById("tab-overview")?.setAttribute("aria-selected", String(mode === "overview"));
     document.getElementById("tab-planner")?.setAttribute("aria-selected", String(mode === "planner"));
+    document.getElementById("tab-nordic")?.setAttribute("aria-selected", String(mode === "nordic"));
 
     if (mode === "overview") {
       refreshData();
       setLayerVis(["av-overview-fill", "av-overview-outline", "av-overview-bz-outline", "av-overview-hover"], true);
       setLayerVis(
-        ["hillshade-layer", "overview-hillshade-layer", "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline"],
+        ["hillshade-layer", "overview-hillshade-layer", "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline", "skipisten-piste-casing", "skipisten-piste-line", "skipisten-freeride-line", "skipisten-lift-casing", "skipisten-lift-line", "skipisten-nordic-casing", "skipisten-nordic-line"],
         false
       );
       map.setTerrain(null);
@@ -758,7 +761,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
         map.easeTo({ pitch: 0, bearing: 0, duration: 300 });
       }
       if (fit) fitOverviewScope(350);
-    } else {
+    } else if (mode === "planner") {
       hoverEl!.classList.add("hidden");
       closeDetail();
       map.getCanvas().style.cursor = "";
@@ -772,8 +775,36 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
       setLayerVis(["hillshade-layer", "overview-hillshade-layer"], hillOn);
       setLayerVis(["regions-outline"], regOn);
       setLayerVis(["region-packs-line", "region-packs-active"], true);
+      const osmOn = (document.getElementById("chk-osm") as HTMLInputElement | null)?.checked ?? true;
+      const pistesOn = (document.getElementById("chk-pistes") as HTMLInputElement | null)?.checked ?? true;
+      setLayerVis(["osm-layer"], osmOn);
+      setLayerVis(["skipisten-piste-casing", "skipisten-piste-line", "skipisten-freeride-line", "skipisten-lift-casing", "skipisten-lift-line", "pistes-layer"], pistesOn);
+      setLayerVis(["skitours-layer"], (document.getElementById("chk-skitours") as HTMLInputElement | null)?.checked ?? true);
+      setLayerVis(["trails-layer"], (document.getElementById("chk-trails") as HTMLInputElement | null)?.checked ?? true);
+      setLayerVis(["zones-fill", "zones-outline"], (document.getElementById("chk-zones") as HTMLInputElement | null)?.checked ?? true);
+      setLayerVis(["skipisten-nordic-casing", "skipisten-nordic-line"], false);
       opts.onEnterPlanner();
+    } else if (mode === "nordic") {
+      hoverEl!.classList.add("hidden");
+      closeDetail();
+      map.getCanvas().style.cursor = "";
+      setLayerVis(
+        ["av-overview-fill", "av-overview-outline", "av-overview-bz-outline", "av-overview-hover",
+         "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline",
+         "zones-fill", "zones-outline", "pistes-layer", "skitours-layer",
+         "skipisten-piste-casing", "skipisten-piste-line", "skipisten-freeride-line", "skipisten-lift-casing", "skipisten-lift-line"],
+        false
+      );
+      setLayerVis(["osm-layer", "skipisten-nordic-casing", "skipisten-nordic-line"], true);
+      const nordicHill = (document.getElementById("chk-nordic-hillshade") as HTMLInputElement | null)?.checked ?? false;
+      setLayerVis(["hillshade-layer", "overview-hillshade-layer"], nordicHill);
+      map.setTerrain(null);
+      if (map.getPitch() > 0 || Math.abs(map.getBearing()) > 0.1) {
+        map.easeTo({ pitch: 0, bearing: 0, duration: 300 });
+      }
+      if (fit) fitOverviewScope(350);
     }
+    window.dispatchEvent(new CustomEvent("app-mode-change", { detail: mode }));
   };
 
   // Tabs & Controls verbinden
@@ -782,6 +813,9 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
   });
   document.getElementById("tab-planner")?.addEventListener("click", () => {
     if (currentMode !== "planner") applyMode("planner", false);
+  });
+  document.getElementById("tab-nordic")?.addEventListener("click", () => {
+    if (currentMode !== "nordic") applyMode("nordic", true);
   });
 
   const btnBz = document.getElementById("av-scope-bz");

@@ -9,59 +9,87 @@
       "category": "night",
       "title": "Vals – Jochtal (Nachtskitour)",
       "subtitle": "Pisten-Nachtskitour im Gebiet Jochtal",
-      "weekdays": [2],
+      "weekdays": [
+        2
+      ],
       "scheduleText": "Dienstags (Startzeit & Saisontermine prüfen)",
       "location": "Vals / Jochtal",
       "meetingPoint": "",
       "leader": "",
       "elevationGainM": null,
-      "coords": [11.628, 46.845],
+      "coords": [
+        11.628,
+        46.845
+      ],
       "zoom": 12.5,
       "mapTarget": "planner",
       "url": null,
       "urlLabel": "Infos / Betreiber",
       "verified": false,
       "notes": "Pistensperrzeiten, beleuchtete/geöffnete Strecke, Parkregelung und Hüttenöffnungszeiten direkt beim Betreiber bestätigen.",
-      "tags": ["Nachtskitour", "Piste", "Vals", "Jochtal"]
+      "tags": [
+        "Nachtskitour",
+        "Piste",
+        "Vals",
+        "Jochtal"
+      ]
     },
     {
       "id": "gitschberg-nacht",
       "category": "night",
       "title": "Meransen – Gitschberg (Nachtskitour)",
       "subtitle": "Pisten-Nachtskitour am Gitschberg",
-      "weekdays": [4],
+      "weekdays": [
+        4
+      ],
       "scheduleText": "Donnerstags (Startzeit & Saisontermine prüfen)",
       "location": "Meransen / Gitschberg",
       "meetingPoint": "",
       "leader": "",
       "elevationGainM": null,
-      "coords": [11.675, 46.815],
+      "coords": [
+        11.675,
+        46.815
+      ],
       "zoom": 12.5,
       "mapTarget": "planner",
       "url": null,
       "urlLabel": "Infos / Betreiber",
       "verified": false,
       "notes": "Aktuelle Öffnungstage, Zeiten für Aufstieg/Abfahrt und offizielle Hinweise des Skigebiets prüfen.",
-      "tags": ["Nachtskitour", "Piste", "Meransen", "Gitschberg"]
+      "tags": [
+        "Nachtskitour",
+        "Piste",
+        "Meransen",
+        "Gitschberg"
+      ]
     },
     {
       "id": "avs-feldthurns-programm",
       "category": "avs",
       "title": "AVS Ortsstelle Feldthurns – Tourenprogramm",
       "subtitle": "Vorlage für geplante Gemeinschafts- und Sektionstouren",
-      "scheduleText": "Termine über '+ AVS-Termin / Idee' ergänzen",
+      "scheduleText": "Saison-PDF in Kürze · Link aktiv",
       "location": "Feldthurns / Ortsstelle",
       "meetingPoint": "z. B. Dorfplatz / Parkplatz",
       "leader": "",
       "elevationGainM": null,
-      "coords": [11.598, 46.669],
+      "coords": [
+        11.598,
+        46.669
+      ],
       "zoom": 11.5,
       "mapTarget": "planner",
-      "url": null,
-      "urlLabel": "AVS Feldthurns",
-      "verified": false,
+      "url": "https://feldthurns.alpenverein.it/#touren",
+      "urlLabel": "AVS Feldthurns – Touren",
+      "verified": true,
       "notes": "Hier kannst du die offiziellen Wintertouren der Ortsstelle Feldthurns inkl. Datum, Treffpunkt, Tourenleiter, Schwierigkeit und Anmeldelink eintragen oder per JSON exportieren.",
-      "tags": ["AVS", "Feldthurns", "Ortsstelle", "Gemeinschaftstour"]
+      "tags": [
+        "AVS",
+        "Feldthurns",
+        "Ortsstelle",
+        "Gemeinschaftstour"
+      ]
     },
     {
       "id": "koenigsanger-hausberg",
@@ -73,14 +101,21 @@
       "meetingPoint": "",
       "leader": "",
       "elevationGainM": null,
-      "coords": [11.54, 46.7],
+      "coords": [
+        11.54,
+        46.7
+      ],
       "zoom": 12.5,
       "mapTarget": "planner",
       "url": null,
       "urlLabel": "",
       "verified": false,
       "notes": "Spurwahl, Exposition und Steilheit vorab im Reiter Skitour (LiDAR & Hangneigung) sowie in der Lawinenlage prüfen.",
-      "tags": ["Feldthurns", "Hausberg", "Eisacktal"]
+      "tags": [
+        "Feldthurns",
+        "Hausberg",
+        "Eisacktal"
+      ]
     },
     {
       "id": "latzfonser-kreuz",
@@ -92,14 +127,21 @@
       "meetingPoint": "",
       "leader": "",
       "elevationGainM": null,
-      "coords": [11.49, 46.69],
+      "coords": [
+        11.49,
+        46.69
+      ],
       "zoom": 12.5,
       "mapTarget": "planner",
       "url": null,
       "urlLabel": "",
       "verified": false,
       "notes": "Aktuelle Verhältnisse, Zufahrt/Parken und Hüttenzeiten vor dem Start prüfen.",
-      "tags": ["Feldthurns", "Latzfons", "Klassiker"]
+      "tags": [
+        "Feldthurns",
+        "Latzfons",
+        "Klassiker"
+      ]
     },
     {
       "id": "nordic-alternativtag",
@@ -118,7 +160,11 @@
       "urlLabel": "",
       "verified": true,
       "notes": "Wenn die Lawinenlage oder das Wetter im Hochgebirge nicht passt, findest du im Reiter Nordic das offline verfügbare Loipennetz.",
-      "tags": ["Nordic", "Alternative", "Sicherheit"]
+      "tags": [
+        "Nordic",
+        "Alternative",
+        "Sicherheit"
+      ]
     }
   ]
 }

@@ -1850,7 +1850,7 @@ async function bootstrap(): Promise<void> {
     navigator.serviceWorker
       .register("./sw.js")
       .then(() => {
-        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v13 aktiv).";
+        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker aktiv (Auto-Update)).";
       })
       .catch(() => {
         swStatus.textContent = "Service Worker konnte nicht registriert werden.";
@@ -1864,3 +1864,5 @@ bootstrap().catch((err) => {
   console.error(err);
   showError(`Startfehler: ${err instanceof Error ? err.message : String(err)}`);
 });
+
+if("serviceWorker"in navigator){let _rl=false;const _hc=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(_hc&&!_rl){_rl=true;location.reload();}});}

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node --input-type=module -e \"import fs from 'node:fs';const p='dist/sw.js';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('skitour-shell-dev','skitour-shell-'+Date.now()))\"",
     "preview": "vite preview --host --port 4173",
     "sync-data": "mkdir -p public/data && cp -f ../data/tiles/terrain.pmtiles public/data/ && cp -f ../data/tiles/slope.pmtiles public/data/ && cp -f ../data/bulletins/demo_caaml_v6.json public/data/caaml_v6.json && cp -f ../data/bulletins/demo_micro_regions.geojson public/data/micro_regions.geojson"
   },

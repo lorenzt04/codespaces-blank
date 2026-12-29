@@ -42,6 +42,7 @@ import { ASPECT_LABELS_DE, slopeClassBadge, TerrainSampler } from "./terrainSamp
 import { setupOverviewController } from "./avalancheOverview";
 import { SKI_PISTE_LAYER_IDS, setupSkipistenLayer } from "./pisteLayer";
 import { setupNordicMode } from "./nordicMode";
+import { setupIdeasMode } from "./ideasMode";
 
 const EMPTY_PNG_BYTES = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
@@ -994,7 +995,29 @@ async function bootstrap(): Promise<void> {
         map.fitBounds(regBbox, { padding: 48, duration: 500 });
       }
     });
-    syncOverviewData = () => overviewCtrl.refresh();
+    const ideasCtrl = setupIdeasMode({
+      getData: () => ({ caaml, regions, treelineM }),
+      onOpenInPlanner: (lon, lat, zoom) => {
+        overviewCtrl.applyMode("planner", false);
+        if (lon !== null && lat !== null) {
+          const best = pickBestRegion(lon, lat, activeRegion.slug);
+          if (best && best.slug !== activeRegion.slug) void syncActiveRegion(best, false);
+          map.flyTo({ center: [lon, lat], zoom: zoom ?? 12.5, duration: 550 });
+        }
+      },
+      onOpenInNordic: (lon, lat, zoom) => {
+        overviewCtrl.applyMode("nordic", false);
+        if (lon !== null && lat !== null) {
+          map.flyTo({ center: [lon, lat], zoom: zoom ?? 12, duration: 550 });
+        } else {
+          map.fitBounds([[10.35, 46.2], [12.26, 47.12]], { padding: { top: 68, bottom: 32, left: 32, right: 32 }, duration: 450 });
+        }
+      }
+    });
+    syncOverviewData = () => {
+      overviewCtrl.refresh();
+      ideasCtrl.refresh();
+    };
     overviewCtrl.applyMode("overview", true);
     applySunToHillshade();
   });
@@ -1058,7 +1081,7 @@ async function bootstrap(): Promise<void> {
   });
 
   map.on("moveend", () => {
-    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic") || useCustomTerrain || map.getZoom() < 10.5) return;
+    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic") || document.body.classList.contains("mode-ideas") || useCustomTerrain || map.getZoom() < 10.5) return;
     const c = map.getCenter();
     const best = pickBestRegion(c.lng, c.lat, activeRegion.slug);
     if (best && best.slug !== activeRegion.slug) void syncActiveRegion(best, false);
@@ -1337,7 +1360,7 @@ async function bootstrap(): Promise<void> {
   }
 
   map.on("click", (e) => {
-    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic")) return;
+    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic") || document.body.classList.contains("mode-ideas")) return;
     if (planningMode) {
       plannedCoords.push([e.lngLat.lng, e.lngLat.lat]);
       void refreshPlannedRoute();
@@ -1821,7 +1844,7 @@ async function bootstrap(): Promise<void> {
     navigator.serviceWorker
       .register("./sw.js")
       .then(() => {
-        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v9 aktiv).";
+        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v10 aktiv).";
       })
       .catch(() => {
         swStatus.textContent = "Service Worker konnte nicht registriert werden.";

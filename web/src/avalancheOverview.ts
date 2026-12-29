@@ -14,7 +14,7 @@ import {
 import { SKI_NORDIC_LAYER_IDS, SKI_PISTE_LAYER_IDS } from "./pisteLayer";
 import "./overview.css";
 
-export type AppMode = "overview" | "planner" | "nordic";
+export type AppMode = "overview" | "planner" | "nordic" | "ideas";
 
 interface OverviewProblem {
   problemType: string;
@@ -743,12 +743,15 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
     document.body.classList.toggle("mode-overview", mode === "overview");
     document.body.classList.toggle("mode-planner", mode === "planner");
     document.body.classList.toggle("mode-nordic", mode === "nordic");
+    document.body.classList.toggle("mode-ideas", mode === "ideas");
     document.getElementById("tab-overview")?.classList.toggle("active", mode === "overview");
     document.getElementById("tab-planner")?.classList.toggle("active", mode === "planner");
     document.getElementById("tab-nordic")?.classList.toggle("active", mode === "nordic");
+    document.getElementById("tab-ideas")?.classList.toggle("active", mode === "ideas");
     document.getElementById("tab-overview")?.setAttribute("aria-selected", String(mode === "overview"));
     document.getElementById("tab-planner")?.setAttribute("aria-selected", String(mode === "planner"));
     document.getElementById("tab-nordic")?.setAttribute("aria-selected", String(mode === "nordic"));
+    document.getElementById("tab-ideas")?.setAttribute("aria-selected", String(mode === "ideas"));
 
     if (mode === "overview") {
       refreshData();
@@ -804,6 +807,19 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
         map.easeTo({ pitch: 0, bearing: 0, duration: 300 });
       }
       if (fit) fitOverviewScope(350);
+    } else if (mode === "ideas") {
+      hoverEl!.classList.add("hidden");
+      closeDetail();
+      map.getCanvas().style.cursor = "";
+      setLayerVis(
+        ["av-overview-fill", "av-overview-outline", "av-overview-bz-outline", "av-overview-hover",
+         "hillshade-layer", "overview-hillshade-layer", "slope-layer", "overview-slope-layer",
+         "region-packs-line", "region-packs-active", "regions-outline",
+         "zones-fill", "zones-outline", "pistes-layer", "skitours-layer",
+         ...SKI_PISTE_LAYER_IDS, ...SKI_NORDIC_LAYER_IDS],
+        false
+      );
+      map.setTerrain(null);
     }
     window.dispatchEvent(new CustomEvent("app-mode-change", { detail: mode }));
   };
@@ -817,6 +833,9 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
   });
   document.getElementById("tab-nordic")?.addEventListener("click", () => {
     if (currentMode !== "nordic") applyMode("nordic", true);
+  });
+  document.getElementById("tab-ideas")?.addEventListener("click", () => {
+    if (currentMode !== "ideas") applyMode("ideas", false);
   });
 
   const btnBz = document.getElementById("av-scope-bz");

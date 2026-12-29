@@ -579,3 +579,309 @@ body.mode-planner #nordic-panel {
     padding: 10px 12px;
   }
 }
+
+
+/* Modus: Ideen & AVS Ortsstelle Feldthurns */
+body.mode-ideas #slope-card,
+body.mode-ideas #route-bar,
+body.mode-ideas #hint-pill,
+body.mode-ideas #layer-panel,
+body.mode-ideas #btn-plan,
+body.mode-ideas #btn-3d,
+body.mode-ideas #btn-fit,
+body.mode-ideas #btn-layers,
+body.mode-ideas .period-switch,
+body.mode-ideas #av-hover-tip,
+body.mode-ideas #av-detail-panel,
+body.mode-ideas #av-legend,
+body.mode-ideas #nordic-panel {
+  display: none !important;
+}
+
+body.mode-overview #ideas-view,
+body.mode-planner #ideas-view,
+body.mode-nordic #ideas-view {
+  display: none !important;
+}
+
+#ideas-view {
+  position: fixed;
+  top: 56px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 38;
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(12px);
+  color: #e2e8f0;
+  padding: 16px 14px 40px;
+}
+
+.ideas-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.ideas-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ideas-title {
+  margin: 0 0 4px;
+  font-size: 20px;
+  color: #f8fafc;
+}
+
+.ideas-note {
+  margin: 0;
+  font-size: 12px;
+  color: #94a3b8;
+  max-width: 680px;
+  line-height: 1.45;
+}
+
+.ideas-head-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ideas-form {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.ideas-form.hidden {
+  display: none;
+}
+
+.ideas-form-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-bottom: 10px;
+}
+
+.ideas-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 8px;
+}
+
+.ideas-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.ideas-form-grid input,
+.ideas-form-grid select,
+.ideas-search {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 7px;
+  color: #f8fafc;
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.ideas-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.ideas-form-msg {
+  font-size: 11.5px;
+  color: #fbbf24;
+}
+
+.ideas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ideas-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.idea-chip {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.78);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.idea-chip.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.ideas-search {
+  min-width: 220px;
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.ideas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.idea-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: rgba(30, 41, 59, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 13px;
+  padding: 13px 14px;
+}
+
+.idea-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.idea-cat-badge,
+.idea-time-badge,
+.idea-danger-badge,
+.idea-verify-badge,
+.idea-custom-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+
+.idea-cat-avs { background: rgba(22, 163, 74, 0.22); color: #86efac; border: 1px solid rgba(74, 222, 128, 0.35); }
+.idea-cat-night { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.35); }
+.idea-cat-local { background: rgba(56, 189, 248, 0.2); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.35); }
+.idea-cat-nordic { background: rgba(20, 184, 166, 0.22); color: #99f6e4; border: 1px solid rgba(45, 212, 191, 0.35); }
+
+.idea-time-today { background: #16a34a; color: #fff; }
+.idea-time-soon { background: #0284c7; color: #fff; }
+.idea-time-future { background: rgba(148, 163, 184, 0.22); color: #e2e8f0; }
+.idea-time-past { background: rgba(100, 116, 139, 0.22); color: #94a3b8; }
+.idea-verify-badge { background: rgba(251, 191, 36, 0.16); color: #fde68a; border: 1px dashed rgba(251, 191, 36, 0.45); }
+.idea-custom-badge { background: rgba(168, 85, 247, 0.2); color: #e9d5ff; }
+
+.idea-card-title {
+  margin: 0;
+  font-size: 15px;
+  color: #f8fafc;
+}
+
+.idea-card-sub {
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+
+.idea-card-meta {
+  font-size: 11.5px;
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: rgba(15, 23, 42, 0.45);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+.idea-card-notes {
+  margin: 0;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.idea-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.idea-tag {
+  font-size: 10px;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.6);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.idea-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.idea-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 10px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.idea-btn-pri { background: #0284c7; color: #fff; }
+.idea-btn-pri:hover { background: #0369a1; }
+.idea-btn-sec { background: rgba(148, 163, 184, 0.2); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.3); }
+.idea-btn-del { background: rgba(239, 68, 68, 0.18); color: #fca5a5; margin-left: auto; }
+
+.ideas-empty {
+  grid-column: 1 / -1;
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  border-radius: 12px;
+  padding: 20px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+@media (max-width: 760px) {
+  .av-mode-btn {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+  #ideas-view {
+    padding: 12px 10px 32px;
+  }
+  .ideas-search {
+    max-width: none;
+  }
+}

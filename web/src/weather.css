@@ -1,0 +1,13 @@
+body.mode-overview #wx-widget,body.mode-nordic #wx-widget,body.mode-ideas #wx-widget{display:none!important}
+#wx-widget{position:fixed;right:12px;bottom:36px;z-index:39;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-size:12px;color:#e2e8f0}
+#wx-btn{border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.9);backdrop-filter:blur(10px);color:#f8fafc;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.38)}
+#wx-card{width:296px;max-width:calc(100vw - 24px);background:rgba(15,23,42,.95);backdrop-filter:blur(12px);border:1px solid rgba(148,163,184,.3);border-radius:13px;padding:11px 12px;box-shadow:0 16px 36px rgba(0,0,0,.5)}
+#wx-card.hidden{display:none}
+.wx-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px}
+.wx-title{font-weight:700;font-size:13px;color:#f8fafc}.wx-sub{font-size:10.5px;color:#94a3b8}
+.wx-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.wx-cell{background:rgba(30,41,59,.76);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column}
+.wx-cell span{font-size:9.5px;color:#94a3b8;text-transform:uppercase}.wx-cell strong{font-size:13px;color:#f8fafc}
+.wx-fc{border-top:1px solid rgba(148,163,184,.18);padding-top:7px;font-size:11px;color:#cbd5e1;line-height:1.38}
+.wx-src{margin-top:6px;font-size:10px;color:#64748b}
+@media(max-width:760px){#wx-widget{right:8px;bottom:84px}}

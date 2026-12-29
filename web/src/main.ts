@@ -43,6 +43,7 @@ import { setupOverviewController } from "./avalancheOverview";
 import { SKI_PISTE_LAYER_IDS, setupSkipistenLayer } from "./pisteLayer";
 import { setupNordicMode } from "./nordicMode";
 import { setupIdeasMode } from "./ideasMode";
+import { setupWeatherPanel } from "./weatherPanel";
 
 const EMPTY_PNG_BYTES = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
@@ -976,6 +977,7 @@ async function bootstrap(): Promise<void> {
     });
 
     setupNordicMode(map);
+    setupWeatherPanel(map);
     setupSkipistenLayer(map);
     const overviewCtrl = setupOverviewController({
       map,
@@ -1844,7 +1846,7 @@ async function bootstrap(): Promise<void> {
     navigator.serviceWorker
       .register("./sw.js")
       .then(() => {
-        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v10 aktiv).";
+        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v11 aktiv).";
       })
       .catch(() => {
         swStatus.textContent = "Service Worker konnte nicht registriert werden.";

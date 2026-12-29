@@ -1,4 +1,12 @@
 {
   "status": "pending",
-  "note": "Live-Daten für Temperatur, Schneeverhältnisse und offene Loipenkilometer folgen mit der Wetter- und Loipen-Anbindung."
+  "updatedAt": "2026-12-29T20:27:57+00:00",
+  "source": "Open Data Hub Südtirol (SIAG)",
+  "openKm": null,
+  "tempAirC": null,
+  "tempSnowC": null,
+  "snowDepthCm": null,
+  "snowCondition": "",
+  "groomingStatus": "",
+  "note": "Median aus 0 Live-Stationen (800–1900 m). Offene Loipen-km & Spurstatus folgen separat."
 }

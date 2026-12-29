@@ -813,7 +813,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
         map.easeTo({ pitch: 0, bearing: 0, duration: 300 });
       }
       if (fit) fitOverviewScope(350);
-    } else if (mode === "ideas") {
+    } else if (mode === "tours") { hoverEl!.classList.add("hidden"); closeDetail(); map.getCanvas().style.cursor=""; setLayerVis(["av-overview-fill","av-overview-outline","av-overview-bz-outline","av-overview-hover","region-packs-line","region-packs-active","regions-outline","zones-fill","zones-outline","pistes-layer","skitours-layer",...SKI_PISTE_LAYER_IDS,...SKI_NORDIC_LAYER_IDS],false); setLayerVis(["osm-layer","hillshade-layer","overview-hillshade-layer","slope-layer","overview-slope-layer"],true); setLayerVis([...WEBCAM_LAYER_IDS],(document.getElementById("chk-webcams") as HTMLInputElement|null)?.checked??true); } else if (mode === "ideas") {
       hoverEl!.classList.add("hidden");
       closeDetail();
       map.getCanvas().style.cursor = "";
@@ -840,6 +840,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
   document.getElementById("tab-nordic")?.addEventListener("click", () => {
     if (currentMode !== "nordic") applyMode("nordic", true);
   });
+  document.getElementById("tab-tours")?.addEventListener("click",()=>{if(currentMode!=="tours")applyMode("tours",false);});
   document.getElementById("tab-ideas")?.addEventListener("click", () => {
     if (currentMode !== "ideas") applyMode("ideas", false);
   });

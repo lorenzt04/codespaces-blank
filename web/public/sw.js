@@ -1,4 +1,4 @@
-const CACHE_NAME = "skitour-shell-v12";
+const CACHE_NAME = "skitour-shell-v13";
 const SHELL_ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

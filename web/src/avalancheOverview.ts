@@ -12,9 +12,10 @@ import {
   type TimePeriod
 } from "./avalancheMatcher";
 import { SKI_NORDIC_LAYER_IDS, SKI_PISTE_LAYER_IDS } from "./pisteLayer";
+import { WEBCAM_LAYER_IDS } from "./webcamLayer";
 import "./overview.css";
 
-export type AppMode = "overview" | "planner" | "nordic" | "ideas";
+export type AppMode = "overview" | "planner" | "tours" | "nordic" | "ideas";
 
 interface OverviewProblem {
   problemType: string;
@@ -744,6 +745,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
     document.body.classList.toggle("mode-planner", mode === "planner");
     document.body.classList.toggle("mode-nordic", mode === "nordic");
     document.body.classList.toggle("mode-ideas", mode === "ideas");
+    document.body.classList.toggle("mode-tours", mode === "tours");
     document.getElementById("tab-overview")?.classList.toggle("active", mode === "overview");
     document.getElementById("tab-planner")?.classList.toggle("active", mode === "planner");
     document.getElementById("tab-nordic")?.classList.toggle("active", mode === "nordic");
@@ -752,12 +754,15 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
     document.getElementById("tab-planner")?.setAttribute("aria-selected", String(mode === "planner"));
     document.getElementById("tab-nordic")?.setAttribute("aria-selected", String(mode === "nordic"));
     document.getElementById("tab-ideas")?.setAttribute("aria-selected", String(mode === "ideas"));
+    document.getElementById("tab-tours")?.classList.toggle("active", mode === "tours");
+    document.getElementById("tab-tours")?.setAttribute("aria-selected", String(mode === "tours"));
 
     if (mode === "overview") {
+      /*90deg*/ map.stop(); map.setTerrain(null); map.jumpTo({ pitch: 0, bearing: 0 });
       refreshData();
       setLayerVis(["av-overview-fill", "av-overview-outline", "av-overview-bz-outline", "av-overview-hover"], true);
       setLayerVis(
-        ["hillshade-layer", "overview-hillshade-layer", "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline", ...SKI_PISTE_LAYER_IDS, ...SKI_NORDIC_LAYER_IDS],
+        ["hillshade-layer", "overview-hillshade-layer", "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline", ...SKI_PISTE_LAYER_IDS, ...SKI_NORDIC_LAYER_IDS, ...WEBCAM_LAYER_IDS],
         false
       );
       map.setTerrain(null);
@@ -783,6 +788,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
       const pistesOn = (document.getElementById("chk-pistes") as HTMLInputElement | null)?.checked ?? true;
       setLayerVis(["osm-layer"], osmOn);
       setLayerVis([...SKI_PISTE_LAYER_IDS, "pistes-layer"], pistesOn);
+      setLayerVis([...WEBCAM_LAYER_IDS], (document.getElementById("chk-webcams") as HTMLInputElement | null)?.checked ?? true);
       setLayerVis(["skitours-layer"], (document.getElementById("chk-skitours") as HTMLInputElement | null)?.checked ?? true);
       setLayerVis(["trails-layer"], (document.getElementById("chk-trails") as HTMLInputElement | null)?.checked ?? true);
       setLayerVis(["zones-fill", "zones-outline"], (document.getElementById("chk-zones") as HTMLInputElement | null)?.checked ?? true);
@@ -796,7 +802,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
         ["av-overview-fill", "av-overview-outline", "av-overview-bz-outline", "av-overview-hover",
          "slope-layer", "overview-slope-layer", "region-packs-line", "region-packs-active", "regions-outline",
          "zones-fill", "zones-outline", "pistes-layer", "skitours-layer",
-         ...SKI_PISTE_LAYER_IDS],
+         ...SKI_PISTE_LAYER_IDS, ...WEBCAM_LAYER_IDS],
         false
       );
       setLayerVis(["osm-layer", "skipisten-nordic-casing", "skipisten-nordic-line"], true);
@@ -816,7 +822,7 @@ export function setupOverviewController(opts: OverviewControllerOptions): Overvi
          "hillshade-layer", "overview-hillshade-layer", "slope-layer", "overview-slope-layer",
          "region-packs-line", "region-packs-active", "regions-outline",
          "zones-fill", "zones-outline", "pistes-layer", "skitours-layer",
-         ...SKI_PISTE_LAYER_IDS, ...SKI_NORDIC_LAYER_IDS],
+         ...SKI_PISTE_LAYER_IDS, ...SKI_NORDIC_LAYER_IDS, ...WEBCAM_LAYER_IDS],
         false
       );
       map.setTerrain(null);

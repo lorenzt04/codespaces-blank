@@ -885,3 +885,12 @@ body.mode-nordic #ideas-view {
     max-width: none;
   }
 }
+
+body.mode-overview .period-switch,body.mode-planner .period-switch,body.mode-nordic .period-switch,body.mode-ideas .period-switch{display:none!important}
+#tours-panel .period-switch{display:inline-flex!important;position:static!important;transform:none!important;margin:0!important;box-shadow:none!important}
+body.mode-tours #slope-card,body.mode-tours #route-bar,body.mode-tours #hint-pill,body.mode-tours #layer-panel,body.mode-tours #btn-plan,body.mode-tours #btn-fit,body.mode-tours #btn-layers,body.mode-tours #av-hover-tip,body.mode-tours #av-detail-panel,body.mode-tours #av-legend,body.mode-tours #nordic-panel,body.mode-tours #ideas-view{display:none!important}
+body.mode-overview #tours-panel,body.mode-planner #tours-panel,body.mode-nordic #tours-panel,body.mode-ideas #tours-panel{display:none!important}
+#tours-panel{position:fixed;top:64px;left:12px;z-index:41;width:308px;max-width:calc(100vw - 24px);max-height:calc(100vh - 84px);overflow-y:auto;background:rgba(15,23,42,.94);backdrop-filter:blur(12px);border:1px solid rgba(148,163,184,.3);border-radius:14px;padding:12px 14px;color:#e2e8f0;box-shadow:0 18px 40px rgba(0,0,0,.48);font-size:12px}
+.tours-title{margin:0;font-size:15px;color:#f8fafc}.tours-sub{font-size:10.5px;color:#fbbf24;font-weight:600}
+.tours-sec{margin-top:10px;padding-top:9px;border-top:1px solid rgba(148,163,184,.18)}.tours-lbl{font-size:10px;font-weight:700;text-transform:uppercase;color:#94a3b8;margin-bottom:6px}.tours-note{margin-top:6px;font-size:11px;color:#cbd5e1;line-height:1.38}
+@media(max-width:760px){.av-mode-btn{padding:4px 5px;font-size:10px}#tours-panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:46vh;padding:10px 12px}}

@@ -44,6 +44,8 @@ import { SKI_PISTE_LAYER_IDS, setupSkipistenLayer } from "./pisteLayer";
 import { setupNordicMode } from "./nordicMode";
 import { setupIdeasMode } from "./ideasMode";
 import { setupWeatherPanel } from "./weatherPanel";
+import { setupWebcamLayer } from "./webcamLayer";
+import { setupToursMode } from "./toursMode";
 
 const EMPTY_PNG_BYTES = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
@@ -978,6 +980,8 @@ async function bootstrap(): Promise<void> {
 
     setupNordicMode(map);
     setupWeatherPanel(map);
+    setupWebcamLayer(map);
+    setupToursMode(map);
     setupSkipistenLayer(map);
     const overviewCtrl = setupOverviewController({
       map,
@@ -1083,7 +1087,7 @@ async function bootstrap(): Promise<void> {
   });
 
   map.on("moveend", () => {
-    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic") || document.body.classList.contains("mode-ideas") || useCustomTerrain || map.getZoom() < 10.5) return;
+    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic") || document.body.classList.contains("mode-ideas") || document.body.classList.contains("mode-tours") || useCustomTerrain || map.getZoom() < 10.5) return;
     const c = map.getCenter();
     const best = pickBestRegion(c.lng, c.lat, activeRegion.slug);
     if (best && best.slug !== activeRegion.slug) void syncActiveRegion(best, false);
@@ -1362,7 +1366,7 @@ async function bootstrap(): Promise<void> {
   }
 
   map.on("click", (e) => {
-    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic") || document.body.classList.contains("mode-ideas")) return;
+    if (document.body.classList.contains("mode-overview") || document.body.classList.contains("mode-nordic") || document.body.classList.contains("mode-ideas") || document.body.classList.contains("mode-tours")) return;
     if (planningMode) {
       plannedCoords.push([e.lngLat.lng, e.lngLat.lat]);
       void refreshPlannedRoute();
@@ -1846,7 +1850,7 @@ async function bootstrap(): Promise<void> {
     navigator.serviceWorker
       .register("./sw.js")
       .then(() => {
-        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v11 aktiv).";
+        swStatus.textContent = "App-Shell: Offline-fähig (Service Worker v12 aktiv).";
       })
       .catch(() => {
         swStatus.textContent = "Service Worker konnte nicht registriert werden.";

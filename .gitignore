@@ -19,3 +19,4 @@ data/bulletins/live_*
 # OS / Editor
 .DS_Store
 *.log
+data/gpx/

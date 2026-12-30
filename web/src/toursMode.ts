@@ -24,7 +24,7 @@ interface CaamlDoc { bulletins?: Bulletin[]; }
 interface MrFeature { id: string; name: string; geometry: GeoJSON.Geometry; }
 type Period = "tag" | "vm" | "nm";
 
-const TOURS_LAYERS = ["tours-lines-casing", "tours-lines", "tours-points-halo", "tours-points"] as const;
+const TOURS_LAYERS = ["tours-lines-casing", "tours-lines", "tours-lines-hit", "tours-points-halo", "tours-points"] as const;
 const ACTIVE_LAYERS = ["tours-active-casing", "tours-active-line", "tours-active-dash", "tours-active-pt"] as const;
 const ASP_TO_EN: Record<string, string> = { N: "N", NO: "NE", O: "E", SO: "SE", S: "S", SW: "SW", W: "W", NW: "NW" };
 const SUN_SET: Record<Period, string[]> = { tag: [], vm: ["O", "SO", "S"], nm: ["S", "SW", "W"] };
@@ -269,7 +269,8 @@ export function setupToursMode(map: maplibregl.Map): void {
   if (document.getElementById("tours-panel")) return;
   const panel = document.createElement("aside");
   panel.id = "tours-panel";
-  panel.innerHTML = `<div class="tours-head"><div><h3 class="tours-title">Tourenplanung</h3><div class="tours-sub">ODH + OSM + GPX · 2D &amp; 3D-Routen</div></div><button type="button" id="tours-open-3d" class="tours-3d-btn" title="In den 3D-Planer wechseln">3D ↗</button></div>`
+  panel.innerHTML = `<div class="tours-head"><div><h3 class="tours-title">Tourenplanung</h3><div class="tours-sub">ODH + OSM + GPX · 2D &amp; 3D-Routen</div></div>`
+    + `<div class="tours-view-btns"><button type="button" id="tours-view-2d" class="tours-3d-btn sec" title="2D-Draufsicht">2D</button><button type="button" id="tours-open-3d" class="tours-3d-btn" title="3D-Ansicht aktivieren">3D ↗</button></div></div>`
     + `<div class="tours-sec"><div class="tours-lbl">Eigene GPX-Dateien (nur dieser Browser)</div>`
     + `<div id="tours-gpx-drop" class="tours-drop">`
     + `<input id="tours-gpx-input" type="file" accept=".gpx,application/gpx+xml,text/xml" multiple hidden />`
@@ -298,7 +299,7 @@ export function setupToursMode(map: maplibregl.Map): void {
   if (lp && !document.getElementById("chk-tours-planner")) {
     const lbl = document.createElement("label");
     lbl.className = "toggle-row";
-    lbl.innerHTML = `<span>Tourenrouten (2D/3D)</span><input type="checkbox" id="chk-tours-planner" checked />`;
+    lbl.innerHTML = `<span>Tourenrouten (2D/3D, klickbar)</span><input type="checkbox" id="chk-tours-planner" checked />`;
     lp.appendChild(lbl);
     lbl.querySelector("input")?.addEventListener("change", () => syncLayerVis());
   }
@@ -312,8 +313,25 @@ export function setupToursMode(map: maplibregl.Map): void {
   let selectedId = "";
   let popup: maplibregl.Popup | null = null;
   let flyTimer: number | null = null;
+  let lastClickEv: Event | null = null;
 
+  const isRouteMode = () =>
+    document.body.classList.contains("mode-tours") || document.body.classList.contains("mode-planner");
   const getActiveTour = (): TourItem | null => selectedId ? (tours.find((t) => t.id === selectedId) ?? null) : null;
+
+  const enable3dTerrain = (force = false) => {
+    if (!map.getSource("terrain-dem-3d")) return;
+    const chk = document.getElementById("chk-3d") as HTMLInputElement | null;
+    if (force && chk && !chk.checked) {
+      chk.checked = true;
+      chk.dispatchEvent(new Event("change"));
+    }
+    if (!force && chk && !chk.checked) return;
+    const exEl = document.getElementById("terrain-exaggeration") as HTMLInputElement | null;
+    const rawEx = exEl ? Number(exEl.value) : NaN;
+    const ex = Number.isFinite(rawEx) && rawEx > 0 && rawEx <= 5 ? rawEx : 1.25;
+    try { if (!map.getTerrain()) map.setTerrain({ source: "terrain-dem-3d", exaggeration: ex }); } catch {}
+  };
 
   const syncMerged = () => {
     const mapById = new Map<string, TourItem>();
@@ -388,8 +406,10 @@ export function setupToursMode(map: maplibregl.Map): void {
   };
 
   const fitRoute = (t: TourItem, is3d: boolean) => {
+    if (is3d) enable3dTerrain(true);
+    const inToursPanel = document.body.classList.contains("mode-tours") && window.innerWidth > 760;
     const pad = window.innerWidth > 760
-      ? (is3d ? { left: 90, top: 120, right: 90, bottom: 90 } : { left: 375, top: 80, right: 60, bottom: 70 })
+      ? (is3d ? { left: inToursPanel ? 375 : 90, top: 120, right: 90, bottom: 90 } : { left: inToursPanel ? 375 : 90, top: 80, right: 60, bottom: 70 })
       : (is3d ? { left: 32, top: 120, right: 32, bottom: 110 } : { left: 30, top: 70, right: 30, bottom: 270 });
     const pitch = is3d ? 56 : 0;
     const bearing = is3d ? routeBearing(t) : 0;
@@ -423,6 +443,7 @@ export function setupToursMode(map: maplibregl.Map): void {
     activeBar.querySelector('[data-ab="back"]')?.addEventListener("click", () => (document.getElementById("tab-tours") as HTMLButtonElement | null)?.click());
     activeBar.querySelector('[data-ab="clear"]')?.addEventListener("click", () => {
       selectedId = "";
+      popup?.remove();
       (map.getSource("tours-active-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildActiveGeo(null));
       activeBar.classList.remove("has-tour");
       document.querySelectorAll(".tours-card").forEach((c) => c.classList.remove("selected"));
@@ -440,8 +461,23 @@ export function setupToursMode(map: maplibregl.Map): void {
     const showActive = m === "tours" || m === "planner";
     for (const id of TOURS_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", showAll ? "visible" : "none");
     for (const id of ACTIVE_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", showActive ? "visible" : "none");
-    if (showAll || showActive) bringToursToTop();
+    if (showAll || showActive) {
+      enable3dTerrain(false);
+      bringToursToTop();
+    }
     updateActiveBar(m);
+  };
+
+  const handleTourFeatureClick = (e: maplibregl.MapLayerMouseEvent, fromActive = false) => {
+    if (!isRouteMode()) return;
+    if (e.originalEvent && e.originalEvent === lastClickEv) return;
+    lastClickEv = e.originalEvent ?? null;
+    const t = fromActive
+      ? getActiveTour()
+      : tours.find((x) => x.id === String(e.features?.[0]?.properties?.id || ""));
+    if (!t) return;
+    const keepCamera = document.body.classList.contains("mode-planner") || map.getPitch() > 20;
+    openTour(t, e.lngLat, keepCamera);
   };
 
   const ensureLayers = () => {
@@ -449,17 +485,13 @@ export function setupToursMode(map: maplibregl.Map): void {
       map.addSource("tours-src", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "tours-lines-casing", type: "line", source: "tours-src", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#0f172a", "line-width": 4.8, "line-opacity": 0.68 } });
       map.addLayer({ id: "tours-lines", type: "line", source: "tours-src", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": ["get", "col"], "line-width": 3.1, "line-opacity": 0.9 } });
+      map.addLayer({ id: "tours-lines-hit", type: "line", source: "tours-src", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#000000", "line-width": 16, "line-opacity": 0.01 } });
       map.addLayer({ id: "tours-points-halo", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 5, 13, 8.2], "circle-color": "#0f172a", "circle-opacity": 0.84 } });
-      map.addLayer({ id: "tours-points", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 3.5, 13, 6], "circle-color": ["get", "col"], "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff" } });
-      for (const lid of ["tours-points", "tours-lines"] as const) {
-        map.on("mouseenter", lid, () => { if (document.body.classList.contains("mode-tours")) map.getCanvas().style.cursor = "pointer"; });
+      map.addLayer({ id: "tours-points", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 3.8, 13, 6.8], "circle-color": ["get", "col"], "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff" } });
+      for (const lid of ["tours-points", "tours-lines", "tours-lines-hit"] as const) {
+        map.on("mouseenter", lid, () => { if (isRouteMode()) map.getCanvas().style.cursor = "pointer"; });
         map.on("mouseleave", lid, () => { map.getCanvas().style.cursor = ""; });
-        map.on("click", lid, (e) => {
-          if (!document.body.classList.contains("mode-tours")) return;
-          const id = String(e.features?.[0]?.properties?.id || "");
-          const t = tours.find((x) => x.id === id);
-          if (t) openTour(t);
-        });
+        map.on("click", lid, (e) => handleTourFeatureClick(e, false));
       }
     }
     if (!map.getSource("tours-active-src")) {
@@ -468,6 +500,11 @@ export function setupToursMode(map: maplibregl.Map): void {
       map.addLayer({ id: "tours-active-line", type: "line", source: "tours-active-src", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": ["coalesce", ["get", "col"], "#38bdf8"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3.4, 14, 5.4], "line-opacity": 1 } });
       map.addLayer({ id: "tours-active-dash", type: "line", source: "tours-active-src", filter: ["==", ["get", "role"], "route"], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#f0f9ff", "line-width": 1.6, "line-dasharray": [2, 2.5], "line-opacity": 0.85 } });
       map.addLayer({ id: "tours-active-pt", type: "circle", source: "tours-active-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5, 14, 7.5], "circle-color": ["get", "col"], "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
+      for (const lid of ["tours-active-line", "tours-active-pt"] as const) {
+        map.on("mouseenter", lid, () => { if (isRouteMode()) map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", lid, () => { map.getCanvas().style.cursor = ""; });
+        map.on("click", lid, (e) => handleTourFeatureClick(e, true));
+      }
     }
     syncLayerVis();
   };
@@ -475,6 +512,7 @@ export function setupToursMode(map: maplibregl.Map): void {
   const openTourIn3D = (t: TourItem) => {
     selectedId = t.id;
     ensureLayers();
+    enable3dTerrain(true);
     (map.getSource("tours-active-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildActiveGeo(t));
     document.querySelectorAll(".tours-card").forEach((c) => c.classList.toggle("selected", (c as HTMLElement).dataset.id === t.id));
     popup?.remove();
@@ -483,11 +521,13 @@ export function setupToursMode(map: maplibregl.Map): void {
     if (!document.body.classList.contains("mode-planner") && tab) {
       tab.click();
       flyTimer = window.setTimeout(() => {
+        enable3dTerrain(true);
         bringToursToTop();
         updateActiveBar("planner");
         fitRoute(t, true);
       }, 220);
     } else {
+      enable3dTerrain(true);
       bringToursToTop();
       updateActiveBar("planner");
       fitRoute(t, true);
@@ -507,12 +547,13 @@ export function setupToursMode(map: maplibregl.Map): void {
     render();
   };
 
-  const openTour = (t: TourItem) => {
+  const openTour = (t: TourItem, anchor?: maplibregl.LngLatLike, keepCamera = false) => {
     selectedId = t.id;
     ensureLayers();
     (map.getSource("tours-active-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildActiveGeo(t));
     bringToursToTop();
-    fitRoute(t, false);
+    updateActiveBar();
+    if (!keepCamera) fitRoute(t, map.getPitch() > 20);
     const r = evalRisk(t, bulMap, period);
     const [bg, fg] = LV_COLOR[r.level] || LV_COLOR[0];
     const meta = [
@@ -526,6 +567,7 @@ export function setupToursMode(map: maplibregl.Map): void {
     ].filter(Boolean).join(" · ");
     const sgUrl = `https://www.skitourenguru.ch/index.php/de/search?q=${encodeURIComponent(t.name)}`;
     const ext = safeUrl(t.url), img = safeUrl(t.img);
+    const inPlanner = document.body.classList.contains("mode-planner");
     const html = `<div class="tours-pop">`
       + `<div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start"><strong>${esc(t.name)}</strong><span class="tours-badge" style="background:${bg};color:${fg}">${LV_LABEL[r.level]}</span></div>`
       + (t.area ? `<div style="color:#475569;font-size:10.5px">${esc(t.area)}${t.microRegionName ? ` · ${esc(t.microRegionName)}` : ""}</div>` : "")
@@ -533,14 +575,16 @@ export function setupToursMode(map: maplibregl.Map): void {
       + `<div style="margin-top:3px;font-size:10.5px;color:#334155"><strong>Check:</strong> ${esc(r.note)}</div>`
       + (img ? `<img src="${esc(img)}" alt="" loading="lazy" style="width:100%;max-height:95px;object-fit:cover;border-radius:6px;margin-top:5px" />` : "")
       + (t.desc ? `<div style="margin-top:4px;font-size:10.5px;color:#475569">${esc(t.desc)}</div>` : "")
-      + `<div class="tours-pop-btns"><button type="button" class="tours-pop-btn" data-fly3d="1">Route in 3D ↗</button>`
+      + `<div class="tours-pop-btns"><button type="button" class="tours-pop-btn" data-fly3d="1">${inPlanner ? "3D-Fokus" : "Route in 3D ↗"}</button>`
+      + (inPlanner ? `<button type="button" class="tours-pop-btn sec" data-fly2d="1">2D</button>` : "")
       + `<a class="tours-pop-btn sec" href="${esc(sgUrl)}" target="_blank" rel="noopener noreferrer">Skitourenguru ↗</a>`
       + (ext ? `<a class="tours-pop-btn sec" href="${esc(ext)}" target="_blank" rel="noopener noreferrer">${t.source === "OSM" ? "OSM" : "Info"} ↗</a>` : "")
       + (t.source === "GPX" && !t.id.startsWith("gpx-repo:") ? `<button type="button" class="tours-pop-btn del" data-del-pop="1">Entfernen</button>` : "")
       + `</div></div>`;
     popup?.remove();
-    popup = new maplibregl.Popup({ closeButton: true, maxWidth: "275px" }).setLngLat([t.lon, t.lat]).setHTML(html).addTo(map);
+    popup = new maplibregl.Popup({ closeButton: true, maxWidth: "275px" }).setLngLat(anchor ?? [t.lon, t.lat]).setHTML(html).addTo(map);
     popup.getElement()?.querySelector("[data-fly3d]")?.addEventListener("click", () => openTourIn3D(t));
+    popup.getElement()?.querySelector("[data-fly2d]")?.addEventListener("click", () => { popup?.remove(); fitRoute(t, false); });
     popup.getElement()?.querySelector("[data-del-pop]")?.addEventListener("click", () => { void removeGpxTour(t.id); });
     document.querySelectorAll(".tours-card").forEach((c) => c.classList.toggle("selected", (c as HTMLElement).dataset.id === t.id));
   };
@@ -634,11 +678,16 @@ export function setupToursMode(map: maplibregl.Map): void {
     }));
   }
 
+  document.getElementById("tours-view-2d")?.addEventListener("click", () => {
+    const t = getActiveTour();
+    if (t) fitRoute(t, false);
+    else map.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+  });
   document.getElementById("tours-open-3d")?.addEventListener("click", () => {
     const t = getActiveTour();
     if (t) { openTourIn3D(t); return; }
-    (document.getElementById("tab-planner") as HTMLButtonElement | null)?.click();
-    window.setTimeout(() => { bringToursToTop(); map.easeTo({ pitch: 56, duration: 700 }); }, 220);
+    enable3dTerrain(true);
+    map.easeTo({ pitch: 56, duration: 700 });
   });
 
   const sunMaster = document.getElementById("chk-sun-hillshade") as HTMLInputElement | null;
@@ -696,7 +745,7 @@ export function setupToursMode(map: maplibregl.Map): void {
   window.addEventListener("app-mode-change", (ev) => {
     const mode = (ev as CustomEvent<string>).detail;
     syncLayerVis(mode);
-    if (mode !== "tours") popup?.remove();
+    if (!isRouteMode()) popup?.remove();
     if (mode === "overview" && ps) {
       const dayBtn = Array.from(ps.querySelectorAll("button")).find((b) => /tag|all|day/i.test((b.dataset.period || "") + " " + (b.textContent || "")));
       if (dayBtn && !dayBtn.classList.contains("active")) dayBtn.click();

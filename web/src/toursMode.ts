@@ -1,6 +1,13 @@
 import maplibregl from "maplibre-gl";
 import "./tours.css";
 
+interface TourSegment {
+  coords: [number, number][];
+  level?: number;
+  slopeDeg?: number;
+  aspect?: string;
+  elevM?: number;
+}
 interface TourItem {
   id: string; source: "ODH" | "OSM" | "GPX"; kind: "skitour" | "pistentour";
   name: string; area: string; mun: string; lon: number; lat: number;
@@ -8,6 +15,7 @@ interface TourItem {
   distKm: number | null; durationMin: number | null; diff: string;
   aspects: string[]; desc: string; img: string | null; url: string | null;
   lines: [number, number][][]; microRegionId: string; microRegionName: string;
+  segments?: TourSegment[];
 }
 interface DangerRating { mainValue?: string | number; validTimePeriod?: string; elevation?: { lowerBound?: string | number; upperBound?: string | number }; aspects?: string[]; }
 interface AvProblem { problemType?: string; validTimePeriod?: string; elevation?: { lowerBound?: string | number; upperBound?: string | number }; aspects?: string[]; }
@@ -16,7 +24,8 @@ interface CaamlDoc { bulletins?: Bulletin[]; }
 interface MrFeature { id: string; name: string; geometry: GeoJSON.Geometry; }
 type Period = "tag" | "vm" | "nm";
 
-const TOURS_LAYERS = ["tours-lines-casing", "tours-lines", "tours-selected", "tours-points-halo", "tours-points"] as const;
+const TOURS_LAYERS = ["tours-lines-casing", "tours-lines", "tours-points-halo", "tours-points"] as const;
+const ACTIVE_LAYERS = ["tours-active-casing", "tours-active-line", "tours-active-dash", "tours-active-pt"] as const;
 const ASP_TO_EN: Record<string, string> = { N: "N", NO: "NE", O: "E", SO: "SE", S: "S", SW: "SW", W: "W", NW: "NW" };
 const SUN_SET: Record<Period, string[]> = { tag: [], vm: ["O", "SO", "S"], nm: ["S", "SW", "W"] };
 const HINT: Record<Period, string> = {
@@ -41,7 +50,23 @@ const haversineKm = (a: [number, number], b: [number, number]): number => {
   const p = Math.sin(((b[1] - a[1]) * r) / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(((b[0] - a[0]) * r) / 2) ** 2;
   return 12742 * Math.atan2(Math.sqrt(p), Math.sqrt(Math.max(0, 1 - p)));
 };
-const simplifyPts = (pts: [number, number][], maxPts = 70): [number, number][] => {
+const routeBearing = (t: TourItem): number => {
+  const first = t.lines[0]?.[0];
+  if (!first) return 0;
+  let far: [number, number] = first, maxD = 0;
+  for (const seg of t.lines) {
+    for (const pt of seg) {
+      const d = haversineKm(first, pt);
+      if (d > maxD) { maxD = d; far = pt; }
+    }
+  }
+  if (maxD < 0.2) return 0;
+  const r = Math.PI / 180;
+  const dx = (far[0] - first[0]) * Math.cos(((first[1] + far[1]) / 2) * r);
+  const dy = far[1] - first[1];
+  return Math.round(((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360);
+};
+const simplifyPts = (pts: [number, number][], maxPts = 75): [number, number][] => {
   if (pts.length <= maxPts) return pts.map((p) => [r5(p[0]), r5(p[1])]);
   const step = (pts.length - 1) / (maxPts - 1);
   return Array.from({ length: maxPts }, (_, i) => {
@@ -244,12 +269,12 @@ export function setupToursMode(map: maplibregl.Map): void {
   if (document.getElementById("tours-panel")) return;
   const panel = document.createElement("aside");
   panel.id = "tours-panel";
-  panel.innerHTML = `<div class="tours-head"><div><h3 class="tours-title">Tourenplanung</h3><div class="tours-sub">ODH + OSM + eigene GPX · CAAML-Check</div></div></div>`
-    + `<div class="tours-sec"><div class="tours-lbl">Eigene GPX-Dateien hochladen</div>`
+  panel.innerHTML = `<div class="tours-head"><div><h3 class="tours-title">Tourenplanung</h3><div class="tours-sub">ODH + OSM + GPX · 2D &amp; 3D-Routen</div></div><button type="button" id="tours-open-3d" class="tours-3d-btn" title="In den 3D-Planer wechseln">3D ↗</button></div>`
+    + `<div class="tours-sec"><div class="tours-lbl">Eigene GPX-Dateien (nur dieser Browser)</div>`
     + `<div id="tours-gpx-drop" class="tours-drop">`
     + `<input id="tours-gpx-input" type="file" accept=".gpx,application/gpx+xml,text/xml" multiple hidden />`
     + `<button type="button" id="tours-gpx-btn" class="tours-drop-btn">+ GPX auswählen</button>`
-    + `<span>oder .gpx hierher ziehen (nur lokal in IndexedDB)</span></div>`
+    + `<span>oder .gpx hierher ziehen (IndexedDB)</span></div>`
     + `<div id="tours-gpx-msg" class="tours-gpx-msg"></div></div>`
     + `<div class="tours-sec"><div class="tours-lbl">Tageszeit &amp; Wintersonne</div><div id="tours-period-slot"></div><div id="tours-sun-hint" class="tours-note">${HINT.tag}</div></div>`
     + `<div class="tours-sec"><label class="toggle-row" style="margin:0"><span>Sonneneinstrahlung (3D-Schatten)</span><input type="checkbox" id="chk-tours-sun" checked /></label>`
@@ -258,12 +283,25 @@ export function setupToursMode(map: maplibregl.Map): void {
     + `<div class="tours-sec"><div class="tours-lbl">Südtiroler Touren</div><div class="tours-controls">`
     + `<input id="tours-q" class="tours-input" type="search" placeholder="Tour, Tal oder Ort suchen…" />`
     + `<div class="tours-row"><select id="tours-kind" class="tours-sel"><option value="all">Alle Typen</option><option value="skitour">Skitouren</option><option value="pistentour">Pistentouren</option></select>`
-    + `<select id="tours-src" class="tours-sel"><option value="all">Alle Quellen</option><option value="GPX">Eigene GPX</option><option value="ODH">Nur ODH</option><option value="OSM">Nur OSM</option></select></div>`
+    + `<select id="tours-src" class="tours-sel"><option value="all">Alle Quellen</option><option value="GPX">GPX</option><option value="ODH">Nur ODH</option><option value="OSM">Nur OSM</option></select></div>`
     + `<select id="tours-sort" class="tours-sel"><option value="smart">Sortierung: Sonne / Warnstufe</option><option value="name">Name (A–Z)</option><option value="gain">Höhenmeter ↓</option><option value="risk">Warnstufe ↑</option></select></div>`
     + `<div id="tours-stats" class="tours-stats">Lade Tourendaten…</div>`
     + `<div id="tours-list" class="tours-scroll"></div>`
-    + `<div class="tours-disc">Orientierungshilfe aus offenen Daten, deinen GPX &amp; CAAML-Regionen — GPX ohne DTM liefern noch keine Hangexposition. Ersetzt nicht den vollständigen Lawinenbericht.</div></div>`;
+    + `<div class="tours-disc">Orientierungshilfe aus offenen Daten, GPX &amp; CAAML-Regionen. Ersetzt nicht den vollständigen Lawinenbericht.</div></div>`;
   document.body.appendChild(panel);
+
+  const activeBar = document.createElement("div");
+  activeBar.id = "tours-active-bar";
+  document.body.appendChild(activeBar);
+
+  const lp = document.getElementById("layer-panel");
+  if (lp && !document.getElementById("chk-tours-planner")) {
+    const lbl = document.createElement("label");
+    lbl.className = "toggle-row";
+    lbl.innerHTML = `<span>Tourenrouten (2D/3D)</span><input type="checkbox" id="chk-tours-planner" checked />`;
+    lp.appendChild(lbl);
+    lbl.querySelector("input")?.addEventListener("change", () => syncLayerVis());
+  }
 
   let period: Period = "tag";
   let baseTours: TourItem[] = [];
@@ -273,6 +311,9 @@ export function setupToursMode(map: maplibregl.Map): void {
   const bulMap = new Map<string, Bulletin>();
   let selectedId = "";
   let popup: maplibregl.Popup | null = null;
+  let flyTimer: number | null = null;
+
+  const getActiveTour = (): TourItem | null => selectedId ? (tours.find((t) => t.id === selectedId) ?? null) : null;
 
   const syncMerged = () => {
     const mapById = new Map<string, TourItem>();
@@ -297,47 +338,10 @@ export function setupToursMode(map: maplibregl.Map): void {
     return out;
   };
 
-  const parsePeriod = (raw: string): Period => {
-    const t = raw.toLowerCase();
-    return t.includes("vm") || t.includes("am") || t.includes("vor") ? "vm" : t.includes("nm") || t.includes("pm") || t.includes("nach") ? "nm" : "tag";
-  };
-  const slot = document.getElementById("tours-period-slot")!;
-  const hintEl = document.getElementById("tours-sun-hint")!;
-  const ps = document.querySelector(".period-switch");
-  if (ps) {
-    slot.appendChild(ps);
-    ps.addEventListener("click", (ev) => {
-      const btn = (ev.target as HTMLElement).closest("button");
-      if (btn) { period = parsePeriod((btn.dataset.period || "") + " " + (btn.textContent || "")); hintEl.textContent = HINT[period]; render(); }
-    });
-  } else {
-    slot.innerHTML = `<div class="tours-fallback-ps"><button data-p="tag" class="active">Tag</button><button data-p="vm">Vm</button><button data-p="nm">Nm</button></div>`;
-    slot.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-      slot.querySelectorAll("button").forEach((x) => x.classList.remove("active"));
-      b.classList.add("active");
-      period = (b.dataset.p as Period) || "tag";
-      hintEl.textContent = HINT[period];
-      render();
-    }));
-  }
-
-  const sunMaster = document.getElementById("chk-sun-hillshade") as HTMLInputElement | null;
-  const sunLocal = document.getElementById("chk-tours-sun") as HTMLInputElement | null;
-  if (sunMaster && sunLocal) {
-    sunLocal.checked = sunMaster.checked;
-    sunLocal.addEventListener("change", () => { sunMaster.checked = sunLocal.checked; sunMaster.dispatchEvent(new Event("change")); });
-    sunMaster.addEventListener("change", () => { sunLocal.checked = sunMaster.checked; });
-  }
-  const slopeMaster = document.getElementById("chk-slope") as HTMLInputElement | null;
-  const slopeLocal = document.getElementById("chk-tours-slope") as HTMLInputElement | null;
-  if (slopeMaster && slopeLocal) {
-    slopeLocal.checked = slopeMaster.checked;
-    slopeLocal.addEventListener("change", () => { slopeMaster.checked = slopeLocal.checked; slopeMaster.dispatchEvent(new Event("change")); });
-  }
-
-  const syncLayerVis = () => {
-    const on = document.body.classList.contains("mode-tours");
-    for (const id of TOURS_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+  const bringToursToTop = () => {
+    for (const id of [...TOURS_LAYERS, ...ACTIVE_LAYERS]) {
+      if (map.getLayer(id)) { try { map.moveLayer(id); } catch {} }
+    }
   };
 
   const buildGeo = (items: TourItem[]): GeoJSON.FeatureCollection => {
@@ -346,31 +350,169 @@ export function setupToursMode(map: maplibregl.Map): void {
       const r = evalRisk(t, bulMap, period);
       const col = (LV_COLOR[r.level] || LV_COLOR[0])[0];
       const props = { id: t.id, name: t.name, lv: r.level, col, kind: t.kind, source: t.source };
-      if (t.lines.length) feats.push({ type: "Feature", properties: props, geometry: { type: "MultiLineString", coordinates: t.lines } });
+      if (t.segments?.length) {
+        for (const s of t.segments) {
+          if (s.coords.length >= 2) {
+            const scol = (LV_COLOR[s.level ?? r.level] || LV_COLOR[0])[0];
+            feats.push({ type: "Feature", properties: { ...props, col: scol }, geometry: { type: "LineString", coordinates: s.coords } });
+          }
+        }
+      } else if (t.lines.length) {
+        feats.push({ type: "Feature", properties: props, geometry: { type: "MultiLineString", coordinates: t.lines } });
+      }
       feats.push({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: [t.lon, t.lat] } });
     }
     return { type: "FeatureCollection", features: feats };
   };
 
+  const buildActiveGeo = (t: TourItem | null): GeoJSON.FeatureCollection => {
+    if (!t) return { type: "FeatureCollection", features: [] };
+    const feats: GeoJSON.Feature[] = [];
+    if (t.segments?.length) {
+      for (const s of t.segments) {
+        if (s.coords.length >= 2) {
+          const scol = (LV_COLOR[s.level ?? 0] || LV_COLOR[0])[0];
+          feats.push({ type: "Feature", properties: { col: scol, role: "seg", slopeDeg: s.slopeDeg ?? null, aspect: s.aspect ?? "", elevM: s.elevM ?? null }, geometry: { type: "LineString", coordinates: s.coords } });
+        }
+      }
+    } else if (t.lines.length) {
+      feats.push({ type: "Feature", properties: { col: "#38bdf8", role: "route" }, geometry: { type: "MultiLineString", coordinates: t.lines } });
+    }
+    feats.push({ type: "Feature", properties: { col: "#22c55e", role: "start" }, geometry: { type: "Point", coordinates: [t.lon, t.lat] } });
+    const lastSeg = t.lines[t.lines.length - 1];
+    const endPt = lastSeg?.[lastSeg.length - 1];
+    if (endPt && haversineKm([t.lon, t.lat], endPt) > 0.08) {
+      feats.push({ type: "Feature", properties: { col: "#ef4444", role: "end" }, geometry: { type: "Point", coordinates: endPt } });
+    }
+    return { type: "FeatureCollection", features: feats };
+  };
+
+  const fitRoute = (t: TourItem, is3d: boolean) => {
+    const pad = window.innerWidth > 760
+      ? (is3d ? { left: 90, top: 120, right: 90, bottom: 90 } : { left: 375, top: 80, right: 60, bottom: 70 })
+      : (is3d ? { left: 32, top: 120, right: 32, bottom: 110 } : { left: 30, top: 70, right: 30, bottom: 270 });
+    const pitch = is3d ? 56 : 0;
+    const bearing = is3d ? routeBearing(t) : 0;
+    if (t.lines.length) {
+      const b = new maplibregl.LngLatBounds([t.lon, t.lat], [t.lon, t.lat]);
+      for (const s of t.lines) for (const pt of s) b.extend(pt);
+      map.fitBounds(b, { padding: pad, maxZoom: is3d ? 14.3 : 13.8, pitch, bearing, duration: 750 });
+    } else {
+      map.flyTo({ center: [t.lon, t.lat], zoom: is3d ? 13.3 : 12.6, pitch, bearing, padding: pad, duration: 750 });
+    }
+  };
+
+  const updateActiveBar = (modeOverride?: string) => {
+    const t = getActiveTour();
+    const mode = modeOverride || (document.body.classList.contains("mode-planner") ? "planner" : document.body.classList.contains("mode-tours") ? "tours" : "other");
+    if (!t || mode !== "planner") { activeBar.classList.remove("has-tour"); return; }
+    const r = evalRisk(t, bulMap, period);
+    const [bg, fg] = LV_COLOR[r.level] || LV_COLOR[0];
+    const sub = [t.gainM ? `↑ ${t.gainM} Hm` : "", t.distKm ? `${t.distKm} km` : "", t.maxElevM ? `${t.maxElevM} m` : ""].filter(Boolean).join(" · ");
+    activeBar.classList.add("has-tour");
+    activeBar.innerHTML = `<span class="tours-badge" style="background:${bg};color:${fg}">${LV_LABEL[r.level]}</span>`
+      + `<div class="tab-info"><div class="tab-name">${esc(t.name)}</div>${sub ? `<div class="tab-sub">${esc(sub)}</div>` : ""}</div>`
+      + `<div class="tab-btns">`
+      + `<button type="button" class="tab-btn" data-ab="2d" title="2D-Draufsicht">2D</button>`
+      + `<button type="button" class="tab-btn pri" data-ab="3d" title="3D-Ansicht">3D</button>`
+      + `<button type="button" class="tab-btn" data-ab="back" title="Zurück zu Touren">← Touren</button>`
+      + `<button type="button" class="tab-btn cls" data-ab="clear" aria-label="Route ausblenden">×</button>`
+      + `</div>`;
+    activeBar.querySelector('[data-ab="2d"]')?.addEventListener("click", () => fitRoute(t, false));
+    activeBar.querySelector('[data-ab="3d"]')?.addEventListener("click", () => fitRoute(t, true));
+    activeBar.querySelector('[data-ab="back"]')?.addEventListener("click", () => (document.getElementById("tab-tours") as HTMLButtonElement | null)?.click());
+    activeBar.querySelector('[data-ab="clear"]')?.addEventListener("click", () => {
+      selectedId = "";
+      (map.getSource("tours-active-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildActiveGeo(null));
+      activeBar.classList.remove("has-tour");
+      document.querySelectorAll(".tours-card").forEach((c) => c.classList.remove("selected"));
+    });
+  };
+
+  const syncLayerVis = (modeOverride?: string) => {
+    const m = modeOverride || (
+      document.body.classList.contains("mode-tours") ? "tours"
+      : document.body.classList.contains("mode-planner") ? "planner"
+      : "other"
+    );
+    const plannerAllOn = (document.getElementById("chk-tours-planner") as HTMLInputElement | null)?.checked ?? true;
+    const showAll = m === "tours" || (m === "planner" && plannerAllOn);
+    const showActive = m === "tours" || m === "planner";
+    for (const id of TOURS_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", showAll ? "visible" : "none");
+    for (const id of ACTIVE_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", showActive ? "visible" : "none");
+    if (showAll || showActive) bringToursToTop();
+    updateActiveBar(m);
+  };
+
+  const ensureLayers = () => {
+    if (!map.getSource("tours-src")) {
+      map.addSource("tours-src", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "tours-lines-casing", type: "line", source: "tours-src", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#0f172a", "line-width": 4.8, "line-opacity": 0.68 } });
+      map.addLayer({ id: "tours-lines", type: "line", source: "tours-src", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": ["get", "col"], "line-width": 3.1, "line-opacity": 0.9 } });
+      map.addLayer({ id: "tours-points-halo", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 5, 13, 8.2], "circle-color": "#0f172a", "circle-opacity": 0.84 } });
+      map.addLayer({ id: "tours-points", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 3.5, 13, 6], "circle-color": ["get", "col"], "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff" } });
+      for (const lid of ["tours-points", "tours-lines"] as const) {
+        map.on("mouseenter", lid, () => { if (document.body.classList.contains("mode-tours")) map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", lid, () => { map.getCanvas().style.cursor = ""; });
+        map.on("click", lid, (e) => {
+          if (!document.body.classList.contains("mode-tours")) return;
+          const id = String(e.features?.[0]?.properties?.id || "");
+          const t = tours.find((x) => x.id === id);
+          if (t) openTour(t);
+        });
+      }
+    }
+    if (!map.getSource("tours-active-src")) {
+      map.addSource("tours-active-src", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "tours-active-casing", type: "line", source: "tours-active-src", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#020617", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 6, 14, 9], "line-opacity": 0.85 } });
+      map.addLayer({ id: "tours-active-line", type: "line", source: "tours-active-src", filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": ["coalesce", ["get", "col"], "#38bdf8"], "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3.4, 14, 5.4], "line-opacity": 1 } });
+      map.addLayer({ id: "tours-active-dash", type: "line", source: "tours-active-src", filter: ["==", ["get", "role"], "route"], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#f0f9ff", "line-width": 1.6, "line-dasharray": [2, 2.5], "line-opacity": 0.85 } });
+      map.addLayer({ id: "tours-active-pt", type: "circle", source: "tours-active-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5, 14, 7.5], "circle-color": ["get", "col"], "circle-stroke-width": 2, "circle-stroke-color": "#ffffff" } });
+    }
+    syncLayerVis();
+  };
+
+  const openTourIn3D = (t: TourItem) => {
+    selectedId = t.id;
+    ensureLayers();
+    (map.getSource("tours-active-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildActiveGeo(t));
+    document.querySelectorAll(".tours-card").forEach((c) => c.classList.toggle("selected", (c as HTMLElement).dataset.id === t.id));
+    popup?.remove();
+    if (flyTimer !== null) clearTimeout(flyTimer);
+    const tab = document.getElementById("tab-planner") as HTMLButtonElement | null;
+    if (!document.body.classList.contains("mode-planner") && tab) {
+      tab.click();
+      flyTimer = window.setTimeout(() => {
+        bringToursToTop();
+        updateActiveBar("planner");
+        fitRoute(t, true);
+      }, 220);
+    } else {
+      bringToursToTop();
+      updateActiveBar("planner");
+      fitRoute(t, true);
+    }
+  };
+
   const removeGpxTour = async (id: string) => {
     await idbDel(id).catch(() => {});
     userTours = userTours.filter((t) => t.id !== id);
-    if (selectedId === id) { selectedId = ""; popup?.remove(); if (map.getLayer("tours-selected")) map.setFilter("tours-selected", ["==", ["get", "id"], ""]); }
+    if (selectedId === id) {
+      selectedId = "";
+      popup?.remove();
+      (map.getSource("tours-active-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildActiveGeo(null));
+      updateActiveBar();
+    }
     syncMerged();
     render();
   };
 
   const openTour = (t: TourItem) => {
     selectedId = t.id;
-    if (map.getLayer("tours-selected")) map.setFilter("tours-selected", ["==", ["get", "id"], t.id]);
-    const pad = window.innerWidth > 760 ? { left: 375, top: 80, right: 60, bottom: 70 } : { left: 30, top: 70, right: 30, bottom: 260 };
-    if (t.lines.length) {
-      const b = new maplibregl.LngLatBounds([t.lon, t.lat], [t.lon, t.lat]);
-      for (const s of t.lines) for (const pt of s) b.extend(pt);
-      map.fitBounds(b, { padding: pad, maxZoom: 13.8, duration: 600 });
-    } else {
-      map.flyTo({ center: [t.lon, t.lat], zoom: 12.6, padding: pad, duration: 600 });
-    }
+    ensureLayers();
+    (map.getSource("tours-active-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildActiveGeo(t));
+    bringToursToTop();
+    fitRoute(t, false);
     const r = evalRisk(t, bulMap, period);
     const [bg, fg] = LV_COLOR[r.level] || LV_COLOR[0];
     const meta = [
@@ -391,41 +533,16 @@ export function setupToursMode(map: maplibregl.Map): void {
       + `<div style="margin-top:3px;font-size:10.5px;color:#334155"><strong>Check:</strong> ${esc(r.note)}</div>`
       + (img ? `<img src="${esc(img)}" alt="" loading="lazy" style="width:100%;max-height:95px;object-fit:cover;border-radius:6px;margin-top:5px" />` : "")
       + (t.desc ? `<div style="margin-top:4px;font-size:10.5px;color:#475569">${esc(t.desc)}</div>` : "")
-      + `<div class="tours-pop-btns"><button type="button" class="tours-pop-btn" data-fly3d="1">3D-Planer ↗</button>`
+      + `<div class="tours-pop-btns"><button type="button" class="tours-pop-btn" data-fly3d="1">Route in 3D ↗</button>`
       + `<a class="tours-pop-btn sec" href="${esc(sgUrl)}" target="_blank" rel="noopener noreferrer">Skitourenguru ↗</a>`
       + (ext ? `<a class="tours-pop-btn sec" href="${esc(ext)}" target="_blank" rel="noopener noreferrer">${t.source === "OSM" ? "OSM" : "Info"} ↗</a>` : "")
       + (t.source === "GPX" && !t.id.startsWith("gpx-repo:") ? `<button type="button" class="tours-pop-btn del" data-del-pop="1">Entfernen</button>` : "")
       + `</div></div>`;
     popup?.remove();
     popup = new maplibregl.Popup({ closeButton: true, maxWidth: "275px" }).setLngLat([t.lon, t.lat]).setHTML(html).addTo(map);
-    popup.getElement()?.querySelector("[data-fly3d]")?.addEventListener("click", () => {
-      popup?.remove();
-      (document.getElementById("tab-planner") as HTMLButtonElement | null)?.click();
-      setTimeout(() => map.flyTo({ center: [t.lon, t.lat], zoom: 13.4, pitch: 54, bearing: 0, duration: 900 }), 140);
-    });
+    popup.getElement()?.querySelector("[data-fly3d]")?.addEventListener("click", () => openTourIn3D(t));
     popup.getElement()?.querySelector("[data-del-pop]")?.addEventListener("click", () => { void removeGpxTour(t.id); });
     document.querySelectorAll(".tours-card").forEach((c) => c.classList.toggle("selected", (c as HTMLElement).dataset.id === t.id));
-  };
-
-  const ensureLayers = () => {
-    if (map.getSource("tours-src")) return;
-    map.addSource("tours-src", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    map.addLayer({ id: "tours-lines-casing", type: "line", source: "tours-src", filter: ["==", ["geometry-type"], "MultiLineString"], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#0f172a", "line-width": 5, "line-opacity": 0.72 } });
-    map.addLayer({ id: "tours-lines", type: "line", source: "tours-src", filter: ["==", ["geometry-type"], "MultiLineString"], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": ["get", "col"], "line-width": 3.2, "line-opacity": 0.94 } });
-    map.addLayer({ id: "tours-selected", type: "line", source: "tours-src", filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#38bdf8", "line-width": 5.5, "line-opacity": 0.95 } });
-    map.addLayer({ id: "tours-points-halo", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 5, 13, 8.5], "circle-color": "#0f172a", "circle-opacity": 0.85 } });
-    map.addLayer({ id: "tours-points", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 3.6, 13, 6.2], "circle-color": ["get", "col"], "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff" } });
-    for (const lid of ["tours-points", "tours-lines"] as const) {
-      map.on("mouseenter", lid, () => { if (document.body.classList.contains("mode-tours")) map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", lid, () => { map.getCanvas().style.cursor = ""; });
-      map.on("click", lid, (e) => {
-        if (!document.body.classList.contains("mode-tours")) return;
-        const id = String(e.features?.[0]?.properties?.id || "");
-        const t = tours.find((x) => x.id === id);
-        if (t) openTour(t);
-      });
-    }
-    syncLayerVis();
   };
 
   const render = () => {
@@ -458,6 +575,8 @@ export function setupToursMode(map: maplibregl.Map): void {
 
     ensureLayers();
     (map.getSource("tours-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildGeo(enriched.map((x) => x.t)));
+    (map.getSource("tours-active-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildActiveGeo(getActiveTour()));
+    updateActiveBar();
 
     const stats = document.getElementById("tours-stats")!;
     const gpxCount = tours.filter((t) => t.source === "GPX").length;
@@ -490,6 +609,51 @@ export function setupToursMode(map: maplibregl.Map): void {
       if (id) void removeGpxTour(id);
     }));
   };
+
+  const parsePeriod = (raw: string): Period => {
+    const t = raw.toLowerCase();
+    return t.includes("vm") || t.includes("am") || t.includes("vor") ? "vm" : t.includes("nm") || t.includes("pm") || t.includes("nach") ? "nm" : "tag";
+  };
+  const slot = document.getElementById("tours-period-slot")!;
+  const hintEl = document.getElementById("tours-sun-hint")!;
+  const ps = document.querySelector(".period-switch");
+  if (ps) {
+    slot.appendChild(ps);
+    ps.addEventListener("click", (ev) => {
+      const btn = (ev.target as HTMLElement).closest("button");
+      if (btn) { period = parsePeriod((btn.dataset.period || "") + " " + (btn.textContent || "")); hintEl.textContent = HINT[period]; render(); }
+    });
+  } else {
+    slot.innerHTML = `<div class="tours-fallback-ps"><button data-p="tag" class="active">Tag</button><button data-p="vm">Vm</button><button data-p="nm">Nm</button></div>`;
+    slot.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      slot.querySelectorAll("button").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      period = (b.dataset.p as Period) || "tag";
+      hintEl.textContent = HINT[period];
+      render();
+    }));
+  }
+
+  document.getElementById("tours-open-3d")?.addEventListener("click", () => {
+    const t = getActiveTour();
+    if (t) { openTourIn3D(t); return; }
+    (document.getElementById("tab-planner") as HTMLButtonElement | null)?.click();
+    window.setTimeout(() => { bringToursToTop(); map.easeTo({ pitch: 56, duration: 700 }); }, 220);
+  });
+
+  const sunMaster = document.getElementById("chk-sun-hillshade") as HTMLInputElement | null;
+  const sunLocal = document.getElementById("chk-tours-sun") as HTMLInputElement | null;
+  if (sunMaster && sunLocal) {
+    sunLocal.checked = sunMaster.checked;
+    sunLocal.addEventListener("change", () => { sunMaster.checked = sunLocal.checked; sunMaster.dispatchEvent(new Event("change")); });
+    sunMaster.addEventListener("change", () => { sunLocal.checked = sunMaster.checked; });
+  }
+  const slopeMaster = document.getElementById("chk-slope") as HTMLInputElement | null;
+  const slopeLocal = document.getElementById("chk-tours-slope") as HTMLInputElement | null;
+  if (slopeMaster && slopeLocal) {
+    slopeLocal.checked = slopeMaster.checked;
+    slopeLocal.addEventListener("change", () => { slopeMaster.checked = slopeLocal.checked; slopeMaster.dispatchEvent(new Event("change")); });
+  }
 
   const gpxMsg = document.getElementById("tours-gpx-msg")!;
   const importFiles = async (fileList: FileList | null) => {
@@ -531,7 +695,7 @@ export function setupToursMode(map: maplibregl.Map): void {
 
   window.addEventListener("app-mode-change", (ev) => {
     const mode = (ev as CustomEvent<string>).detail;
-    syncLayerVis();
+    syncLayerVis(mode);
     if (mode !== "tours") popup?.remove();
     if (mode === "overview" && ps) {
       const dayBtn = Array.from(ps.querySelectorAll("button")).find((b) => /tag|all|day/i.test((b.dataset.period || "") + " " + (b.textContent || "")));

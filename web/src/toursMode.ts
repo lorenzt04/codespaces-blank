@@ -394,7 +394,7 @@ export function setupToursMode(map: maplibregl.Map): void {
       + `<div class="tours-pop-btns"><button type="button" class="tours-pop-btn" data-fly3d="1">3D-Planer ↗</button>`
       + `<a class="tours-pop-btn sec" href="${esc(sgUrl)}" target="_blank" rel="noopener noreferrer">Skitourenguru ↗</a>`
       + (ext ? `<a class="tours-pop-btn sec" href="${esc(ext)}" target="_blank" rel="noopener noreferrer">${t.source === "OSM" ? "OSM" : "Info"} ↗</a>` : "")
-      + (t.source === "GPX" ? `<button type="button" class="tours-pop-btn del" data-del-pop="1">Entfernen</button>` : "")
+      + (t.source === "GPX" && !t.id.startsWith("gpx-repo:") ? `<button type="button" class="tours-pop-btn del" data-del-pop="1">Entfernen</button>` : "")
       + `</div></div>`;
     popup?.remove();
     popup = new maplibregl.Popup({ closeButton: true, maxWidth: "275px" }).setLngLat([t.lon, t.lat]).setHTML(html).addTo(map);
@@ -477,7 +477,7 @@ export function setupToursMode(map: maplibregl.Map): void {
         + (t.aspects.length ? `<span>${esc(t.aspects.join("/"))}</span>` : "")
         + (t.kind === "pistentour" ? `<span class="tours-chip">Piste</span>` : "")
         + `${srcChip}${sunChip}</div></button>`
-        + (t.source === "GPX" ? `<button type="button" class="tours-del" data-del="${esc(t.id)}" title="GPX entfernen" aria-label="GPX entfernen">×</button>` : "")
+        + (t.source === "GPX" && !t.id.startsWith("gpx-repo:") ? `<button type="button" class="tours-del" data-del="${esc(t.id)}" title="GPX entfernen" aria-label="GPX entfernen">×</button>` : "")
         + `</div>`;
     }).join("") || `<div class="tours-note">Keine Treffer — wähle oben eine .gpx-Datei aus oder passe die Filter an.</div>`;
 

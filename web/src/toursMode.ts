@@ -2,7 +2,7 @@ import maplibregl from "maplibre-gl";
 import "./tours.css";
 
 interface TourItem {
-  id: string; source: "ODH" | "OSM"; kind: "skitour" | "pistentour";
+  id: string; source: "ODH" | "OSM" | "GPX"; kind: "skitour" | "pistentour";
   name: string; area: string; mun: string; lon: number; lat: number;
   minElevM: number | null; maxElevM: number | null; gainM: number | null; lossM: number | null;
   distKm: number | null; durationMin: number | null; diff: string;
@@ -13,6 +13,7 @@ interface DangerRating { mainValue?: string | number; validTimePeriod?: string; 
 interface AvProblem { problemType?: string; validTimePeriod?: string; elevation?: { lowerBound?: string | number; upperBound?: string | number }; aspects?: string[]; }
 interface Bulletin { regions?: { regionID?: string }[]; dangerRatings?: DangerRating[]; avalancheProblems?: AvProblem[]; }
 interface CaamlDoc { bulletins?: Bulletin[]; }
+interface MrFeature { id: string; name: string; geometry: GeoJSON.Geometry; }
 type Period = "tag" | "vm" | "nm";
 
 const TOURS_LAYERS = ["tours-lines-casing", "tours-lines", "tours-selected", "tours-points-halo", "tours-points"] as const;
@@ -29,12 +30,29 @@ const LV_COLOR: Record<number, [string, string]> = {
 };
 const LV_LABEL: Record<number, string> = { 0: "?", 1: "1", 2: "2", 3: "3", 4: "4", 5: "5" };
 
+const GPX_DB = "skitour-user-gpx-v1";
+const GPX_STORE = "tracks";
+
 const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const safeUrl = (u?: string | null) => { try { return u && /^https?:\/\//i.test(u) ? new URL(u).href : null; } catch { return null; } };
+const r5 = (v: number) => Math.round(v * 1e5) / 1e5;
+const haversineKm = (a: [number, number], b: [number, number]): number => {
+  const r = Math.PI / 180;
+  const p = Math.sin(((b[1] - a[1]) * r) / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(((b[0] - a[0]) * r) / 2) ** 2;
+  return 12742 * Math.atan2(Math.sqrt(p), Math.sqrt(Math.max(0, 1 - p)));
+};
+const simplifyPts = (pts: [number, number][], maxPts = 70): [number, number][] => {
+  if (pts.length <= maxPts) return pts.map((p) => [r5(p[0]), r5(p[1])]);
+  const step = (pts.length - 1) / (maxPts - 1);
+  return Array.from({ length: maxPts }, (_, i) => {
+    const p = pts[Math.round(i * step)];
+    return [r5(p[0]), r5(p[1])] as [number, number];
+  });
+};
 const dnum = (v: unknown): number => {
   if (typeof v === "number") return v >= 1 && v <= 5 ? Math.round(v) : 0;
   const s = String(v || "").toLowerCase();
-  return ({ low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5, "no_rating": 0 } as Record<string, number>)[s] ?? 0;
+  return ({ low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5, no_rating: 0 } as Record<string, number>)[s] ?? 0;
 };
 const elevHit = (elev: { lowerBound?: string | number; upperBound?: string | number } | undefined, minE: number | null, maxE: number | null): boolean => {
   if (!elev || (elev.lowerBound == null && elev.upperBound == null)) return true;
@@ -55,19 +73,18 @@ function evalRisk(t: TourItem, bulMap: Map<string, Bulletin>, p: Period): { leve
   let lv = 0, aspHit = false;
   const tAspEn = new Set(t.aspects.map((a) => ASP_TO_EN[a] || a));
   for (const r of b.dangerRatings ?? []) {
-    if (!periodMatch(r.validTimePeriod, p)) continue;
-    if (!elevHit(r.elevation, t.minElevM, t.maxElevM)) continue;
+    if (!periodMatch(r.validTimePeriod, p) || !elevHit(r.elevation, t.minElevM, t.maxElevM)) continue;
     const rl = dnum(r.mainValue);
     if (rl > lv) lv = rl;
     if (tAspEn.size && r.aspects?.some((a) => tAspEn.has(a))) aspHit = true;
   }
   for (const pr of b.avalancheProblems ?? []) {
-    if (!periodMatch(pr.validTimePeriod, p)) continue;
-    if (!elevHit(pr.elevation, t.minElevM, t.maxElevM)) continue;
+    if (!periodMatch(pr.validTimePeriod, p) || !elevHit(pr.elevation, t.minElevM, t.maxElevM)) continue;
     if (tAspEn.size && pr.aspects?.some((a) => tAspEn.has(a))) aspHit = true;
   }
   const tag = lv === 0 ? "Keine Stufe" : lv <= 2 ? (aspHit ? "Problem-Expo beachten" : "Eher günstig") : lv === 3 ? (aspHit ? "Kritisch (Expo+Stufe 3)" : "Vorsicht (Stufe 3)") : "Sehr kritisch";
-  return { level: lv, aspHit, note: t.maxElevM == null && lv > 0 ? `${tag} · Höhe offen` : tag };
+  const suffix = t.maxElevM == null && lv > 0 ? " · Höhe offen" : t.aspects.length === 0 && lv > 0 ? " · Expo offen" : "";
+  return { level: lv, aspHit, note: tag + suffix };
 }
 
 async function fetchCached<T>(rel: string, cacheName: string): Promise<T | null> {
@@ -83,11 +100,157 @@ async function fetchCached<T>(rel: string, cacheName: string): Promise<T | null>
   }
 }
 
+const openGpxDb = (): Promise<IDBDatabase> => new Promise((res, rej) => {
+  const rq = indexedDB.open(GPX_DB, 1);
+  rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains(GPX_STORE)) rq.result.createObjectStore(GPX_STORE, { keyPath: "id" }); };
+  rq.onsuccess = () => res(rq.result);
+  rq.onerror = () => rej(rq.error);
+});
+const idbAll = async (): Promise<TourItem[]> => {
+  try {
+    const db = await openGpxDb();
+    return await new Promise((res, rej) => {
+      const rq = db.transaction(GPX_STORE, "readonly").objectStore(GPX_STORE).getAll();
+      rq.onsuccess = () => { db.close(); res((rq.result as TourItem[]) ?? []); };
+      rq.onerror = () => { db.close(); rej(rq.error); };
+    });
+  } catch { return []; }
+};
+const idbPut = async (items: TourItem[]): Promise<void> => {
+  const db = await openGpxDb();
+  await new Promise<void>((res, rej) => {
+    const tx = db.transaction(GPX_STORE, "readwrite");
+    const st = tx.objectStore(GPX_STORE);
+    for (const it of items) st.put(it);
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = () => { db.close(); rej(tx.error); };
+  });
+};
+const idbDel = async (id: string): Promise<void> => {
+  const db = await openGpxDb();
+  await new Promise<void>((res, rej) => {
+    const tx = db.transaction(GPX_STORE, "readwrite");
+    tx.objectStore(GPX_STORE).delete(id);
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = () => { db.close(); rej(tx.error); };
+  });
+};
+
+const ringContains = (ring: number[][], x: number, y: number): boolean => {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+const polyContains = (rings: number[][][], lon: number, lat: number): boolean => {
+  if (!rings.length || !ringContains(rings[0], lon, lat)) return false;
+  for (let h = 1; h < rings.length; h++) if (ringContains(rings[h], lon, lat)) return false;
+  return true;
+};
+const geomContains = (g: GeoJSON.Geometry, lon: number, lat: number): boolean =>
+  g.type === "Polygon" ? polyContains(g.coordinates, lon, lat) : g.type === "MultiPolygon" ? g.coordinates.some((c) => polyContains(c, lon, lat)) : false;
+
+const childTxt = (el: Element | null, tag: string): string =>
+  el ? (Array.from(el.children).find((c) => c.localName === tag)?.textContent?.trim() ?? "") : "";
+
+function parseGpxDoc(rawXml: string, fileName: string, regs: MrFeature[]): TourItem {
+  const doc = new DOMParser().parseFromString(rawXml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) throw new Error("ungültiges XML/GPX");
+  const root = doc.documentElement;
+  const rawSegs: Element[][] = [];
+  for (const seg of Array.from(doc.getElementsByTagNameNS("*", "trkseg"))) {
+    const pts = Array.from(seg.getElementsByTagNameNS("*", "trkpt"));
+    if (pts.length >= 2) rawSegs.push(pts);
+  }
+  if (!rawSegs.length) {
+    for (const rte of Array.from(doc.getElementsByTagNameNS("*", "rte"))) {
+      const pts = Array.from(rte.getElementsByTagNameNS("*", "rtept"));
+      if (pts.length >= 2) rawSegs.push(pts);
+    }
+  }
+  if (!rawSegs.length) {
+    const flat = Array.from(doc.getElementsByTagNameNS("*", "trkpt"));
+    if (flat.length >= 2) rawSegs.push(flat);
+  }
+  if (!rawSegs.length) throw new Error("keine Track-/Routenpunkte gefunden");
+
+  const lines: [number, number][][] = [];
+  let dist = 0, totalPts = 0, minE: number | null = null, maxE: number | null = null, gain = 0, loss = 0;
+  for (const seg of rawSegs) {
+    const pts: [number, number][] = [];
+    let anchorE: number | null = null;
+    for (const p of seg) {
+      const lat = Number(p.getAttribute("lat")), lon = Number(p.getAttribute("lon"));
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      pts.push([lon, lat]);
+      const es = childTxt(p, "ele");
+      const ele = es ? Number(es) : NaN;
+      if (Number.isFinite(ele) && ele > -500 && ele < 9000) {
+        if (minE === null || ele < minE) minE = ele;
+        if (maxE === null || ele > maxE) maxE = ele;
+        if (anchorE === null) anchorE = ele;
+        else {
+          const d = ele - anchorE;
+          if (d >= 4) { gain += d; anchorE = ele; }
+          else if (d <= -4) { loss += -d; anchorE = ele; }
+        }
+      }
+    }
+    if (pts.length < 2) continue;
+    totalPts += pts.length;
+    for (let i = 0; i < pts.length - 1; i++) dist += haversineKm(pts[i], pts[i + 1]);
+    lines.push(simplifyPts(pts, 75));
+  }
+  if (!lines.length) throw new Error("keine gültigen Koordinaten");
+
+  const trk = doc.getElementsByTagNameNS("*", "trk")[0] ?? null;
+  const rte = doc.getElementsByTagNameNS("*", "rte")[0] ?? null;
+  const meta = doc.getElementsByTagNameNS("*", "metadata")[0] ?? null;
+  const fallbackName = fileName.replace(/\.gpx$/i, "").replace(/[_-]+/g, " ").trim() || "GPX-Tour";
+  const name = childTxt(trk, "name") || childTxt(rte, "name") || childTxt(meta, "name") || childTxt(root, "name") || fallbackName;
+  const desc = (childTxt(trk, "desc") || childTxt(meta, "desc") || "").slice(0, 220);
+  const [lon, lat] = lines[0][0];
+  const mr = regs.find((r) => geomContains(r.geometry, lon, lat));
+  const idSlug = fileName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return {
+    id: `gpx:${idSlug}:${totalPts}:${lon}_${lat}`,
+    source: "GPX",
+    kind: "skitour",
+    name,
+    area: "Eigene GPX",
+    mun: "",
+    lon,
+    lat,
+    minElevM: minE !== null ? Math.round(minE) : null,
+    maxElevM: maxE !== null ? Math.round(maxE) : null,
+    gainM: gain > 0 ? Math.round(gain) : null,
+    lossM: loss > 0 ? Math.round(loss) : null,
+    distKm: dist >= 0.1 ? Math.round(dist * 10) / 10 : null,
+    durationMin: null,
+    diff: "",
+    aspects: [],
+    desc,
+    img: null,
+    url: null,
+    lines: lines.slice(0, 12),
+    microRegionId: mr?.id ?? "",
+    microRegionName: mr?.name ?? "",
+  };
+}
+
 export function setupToursMode(map: maplibregl.Map): void {
   if (document.getElementById("tours-panel")) return;
   const panel = document.createElement("aside");
   panel.id = "tours-panel";
-  panel.innerHTML = `<div class="tours-head"><div><h3 class="tours-title">Tourenplanung</h3><div class="tours-sub">ODH + OSM · Live-Lawinen-Check (CAAML)</div></div></div>`
+  panel.innerHTML = `<div class="tours-head"><div><h3 class="tours-title">Tourenplanung</h3><div class="tours-sub">ODH + OSM + eigene GPX · CAAML-Check</div></div></div>`
+    + `<div class="tours-sec"><div class="tours-lbl">Eigene GPX-Dateien hochladen</div>`
+    + `<div id="tours-gpx-drop" class="tours-drop">`
+    + `<input id="tours-gpx-input" type="file" accept=".gpx,application/gpx+xml,text/xml" multiple hidden />`
+    + `<button type="button" id="tours-gpx-btn" class="tours-drop-btn">+ GPX auswählen</button>`
+    + `<span>oder .gpx hierher ziehen (nur lokal in IndexedDB)</span></div>`
+    + `<div id="tours-gpx-msg" class="tours-gpx-msg"></div></div>`
     + `<div class="tours-sec"><div class="tours-lbl">Tageszeit &amp; Wintersonne</div><div id="tours-period-slot"></div><div id="tours-sun-hint" class="tours-note">${HINT.tag}</div></div>`
     + `<div class="tours-sec"><label class="toggle-row" style="margin:0"><span>Sonneneinstrahlung (3D-Schatten)</span><input type="checkbox" id="chk-tours-sun" checked /></label>`
     + `<label class="toggle-row" style="margin:5px 0 0"><span>Hangneigung anzeigen</span><input type="checkbox" id="chk-tours-slope" checked /></label>`
@@ -95,18 +258,44 @@ export function setupToursMode(map: maplibregl.Map): void {
     + `<div class="tours-sec"><div class="tours-lbl">Südtiroler Touren</div><div class="tours-controls">`
     + `<input id="tours-q" class="tours-input" type="search" placeholder="Tour, Tal oder Ort suchen…" />`
     + `<div class="tours-row"><select id="tours-kind" class="tours-sel"><option value="all">Alle Typen</option><option value="skitour">Skitouren</option><option value="pistentour">Pistentouren</option></select>`
-    + `<select id="tours-src" class="tours-sel"><option value="all">ODH + OSM</option><option value="ODH">Nur ODH</option><option value="OSM">Nur OSM</option></select></div>`
+    + `<select id="tours-src" class="tours-sel"><option value="all">Alle Quellen</option><option value="GPX">Eigene GPX</option><option value="ODH">Nur ODH</option><option value="OSM">Nur OSM</option></select></div>`
     + `<select id="tours-sort" class="tours-sel"><option value="smart">Sortierung: Sonne / Warnstufe</option><option value="name">Name (A–Z)</option><option value="gain">Höhenmeter ↓</option><option value="risk">Warnstufe ↑</option></select></div>`
     + `<div id="tours-stats" class="tours-stats">Lade Tourendaten…</div>`
     + `<div id="tours-list" class="tours-scroll"></div>`
-    + `<div class="tours-disc">Orientierungshilfe aus offenen Daten &amp; CAAML-Regionen — ersetzt nicht den vollständigen Lawinenbericht und die Beurteilung im Gelände.</div></div>`;
+    + `<div class="tours-disc">Orientierungshilfe aus offenen Daten, deinen GPX &amp; CAAML-Regionen — GPX ohne DTM liefern noch keine Hangexposition. Ersetzt nicht den vollständigen Lawinenbericht.</div></div>`;
   document.body.appendChild(panel);
 
   let period: Period = "tag";
+  let baseTours: TourItem[] = [];
+  let userTours: TourItem[] = [];
   let tours: TourItem[] = [];
+  let mrCache: MrFeature[] | null = null;
   const bulMap = new Map<string, Bulletin>();
   let selectedId = "";
   let popup: maplibregl.Popup | null = null;
+
+  const syncMerged = () => {
+    const mapById = new Map<string, TourItem>();
+    for (const t of userTours) mapById.set(t.id, t);
+    for (const t of baseTours) if (!mapById.has(t.id)) mapById.set(t.id, t);
+    tours = Array.from(mapById.values());
+  };
+
+  const loadMr = async (): Promise<MrFeature[]> => {
+    if (mrCache) return mrCache;
+    const fc = await fetchCached<GeoJSON.FeatureCollection>("./data/micro_regions.geojson", "skitour-mr-v1");
+    const out: MrFeature[] = [];
+    for (const f of fc?.features ?? []) {
+      if (!f.geometry) continue;
+      const p = (f.properties ?? {}) as Record<string, unknown>;
+      let rid = "";
+      for (const v of Object.values(p)) if (typeof v === "string" && /^IT-32-BZ-/.test(v)) { rid = v; break; }
+      if (!rid) for (const k of ["id", "ID", "code", "Code", "region_id", "regionID"]) if (p[k]) { rid = String(p[k]); break; }
+      if (rid) out.push({ id: rid, name: String(p.name_de || p.name || p.Name || p.title || rid), geometry: f.geometry });
+    }
+    mrCache = out;
+    return out;
+  };
 
   const parsePeriod = (raw: string): Period => {
     const t = raw.toLowerCase();
@@ -157,12 +346,18 @@ export function setupToursMode(map: maplibregl.Map): void {
       const r = evalRisk(t, bulMap, period);
       const col = (LV_COLOR[r.level] || LV_COLOR[0])[0];
       const props = { id: t.id, name: t.name, lv: r.level, col, kind: t.kind, source: t.source };
-      if (t.lines.length) {
-        feats.push({ type: "Feature", properties: props, geometry: { type: "MultiLineString", coordinates: t.lines } });
-      }
+      if (t.lines.length) feats.push({ type: "Feature", properties: props, geometry: { type: "MultiLineString", coordinates: t.lines } });
       feats.push({ type: "Feature", properties: props, geometry: { type: "Point", coordinates: [t.lon, t.lat] } });
     }
     return { type: "FeatureCollection", features: feats };
+  };
+
+  const removeGpxTour = async (id: string) => {
+    await idbDel(id).catch(() => {});
+    userTours = userTours.filter((t) => t.id !== id);
+    if (selectedId === id) { selectedId = ""; popup?.remove(); if (map.getLayer("tours-selected")) map.setFilter("tours-selected", ["==", ["get", "id"], ""]); }
+    syncMerged();
+    render();
   };
 
   const openTour = (t: TourItem) => {
@@ -180,6 +375,7 @@ export function setupToursMode(map: maplibregl.Map): void {
     const [bg, fg] = LV_COLOR[r.level] || LV_COLOR[0];
     const meta = [
       t.gainM ? `↑ ${t.gainM} Hm` : "",
+      t.lossM ? `↓ ${t.lossM} Hm` : "",
       t.maxElevM ? `Max ${t.maxElevM} m` : "",
       t.distKm ? `${t.distKm} km` : "",
       t.durationMin ? `${Math.floor(t.durationMin / 60)}:${String(t.durationMin % 60).padStart(2, "0")} h` : "",
@@ -198,14 +394,16 @@ export function setupToursMode(map: maplibregl.Map): void {
       + `<div class="tours-pop-btns"><button type="button" class="tours-pop-btn" data-fly3d="1">3D-Planer ↗</button>`
       + `<a class="tours-pop-btn sec" href="${esc(sgUrl)}" target="_blank" rel="noopener noreferrer">Skitourenguru ↗</a>`
       + (ext ? `<a class="tours-pop-btn sec" href="${esc(ext)}" target="_blank" rel="noopener noreferrer">${t.source === "OSM" ? "OSM" : "Info"} ↗</a>` : "")
+      + (t.source === "GPX" ? `<button type="button" class="tours-pop-btn del" data-del-pop="1">Entfernen</button>` : "")
       + `</div></div>`;
     popup?.remove();
-    popup = new maplibregl.Popup({ closeButton: true, maxWidth: "270px" }).setLngLat([t.lon, t.lat]).setHTML(html).addTo(map);
+    popup = new maplibregl.Popup({ closeButton: true, maxWidth: "275px" }).setLngLat([t.lon, t.lat]).setHTML(html).addTo(map);
     popup.getElement()?.querySelector("[data-fly3d]")?.addEventListener("click", () => {
       popup?.remove();
       (document.getElementById("tab-planner") as HTMLButtonElement | null)?.click();
       setTimeout(() => map.flyTo({ center: [t.lon, t.lat], zoom: 13.4, pitch: 54, bearing: 0, duration: 900 }), 140);
     });
+    popup.getElement()?.querySelector("[data-del-pop]")?.addEventListener("click", () => { void removeGpxTour(t.id); });
     document.querySelectorAll(".tours-card").forEach((c) => c.classList.toggle("selected", (c as HTMLElement).dataset.id === t.id));
   };
 
@@ -213,7 +411,7 @@ export function setupToursMode(map: maplibregl.Map): void {
     if (map.getSource("tours-src")) return;
     map.addSource("tours-src", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addLayer({ id: "tours-lines-casing", type: "line", source: "tours-src", filter: ["==", ["geometry-type"], "MultiLineString"], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#0f172a", "line-width": 5, "line-opacity": 0.72 } });
-    map.addLayer({ id: "tours-lines", type: "line", source: "tours-src", filter: ["==", ["geometry-type"], "MultiLineString"], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": ["get", "col"], "line-width": 3, "line-opacity": 0.92 } });
+    map.addLayer({ id: "tours-lines", type: "line", source: "tours-src", filter: ["==", ["geometry-type"], "MultiLineString"], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": ["get", "col"], "line-width": 3.2, "line-opacity": 0.94 } });
     map.addLayer({ id: "tours-selected", type: "line", source: "tours-src", filter: ["==", ["get", "id"], ""], layout: { "line-cap": "round", "line-join": "round", visibility: "none" }, paint: { "line-color": "#38bdf8", "line-width": 5.5, "line-opacity": 0.95 } });
     map.addLayer({ id: "tours-points-halo", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 5, 13, 8.5], "circle-color": "#0f172a", "circle-opacity": 0.85 } });
     map.addLayer({ id: "tours-points", type: "circle", source: "tours-src", filter: ["==", ["geometry-type"], "Point"], layout: { visibility: "none" }, paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 3.6, 13, 6.2], "circle-color": ["get", "col"], "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff" } });
@@ -243,8 +441,8 @@ export function setupToursMode(map: maplibregl.Map): void {
       .filter((t) => !q || `${t.name} ${t.area} ${t.mun} ${t.microRegionName}`.toLowerCase().includes(q))
       .map((t) => {
         const risk = evalRisk(t, bulMap, period);
-        const sunMatch = period === "tag" || (t.aspects.length > 0 && t.aspects.some((a) => sunSet.includes(a)));
         const hasExpo = t.aspects.length > 0;
+        const sunMatch = period === "tag" || (hasExpo && t.aspects.some((a) => sunSet.includes(a)));
         return { t, risk, sunMatch, hasExpo };
       })
       .filter((x) => !sunOnly || period === "tag" || x.sunMatch);
@@ -253,23 +451,24 @@ export function setupToursMode(map: maplibregl.Map): void {
       if (srt === "name") return a.t.name.localeCompare(b.t.name, "de");
       if (srt === "gain") return (b.t.gainM ?? -1) - (a.t.gainM ?? -1);
       if (srt === "risk") return (a.risk.level || 9) - (b.risk.level || 9) || a.t.name.localeCompare(b.t.name, "de");
+      if (a.t.source !== b.t.source && (a.t.source === "GPX" || b.t.source === "GPX")) return a.t.source === "GPX" ? -1 : 1;
       if (period !== "tag" && a.sunMatch !== b.sunMatch) return a.sunMatch ? -1 : 1;
       return (a.risk.level || 9) - (b.risk.level || 9) || (b.t.lines.length - a.t.lines.length) || a.t.name.localeCompare(b.t.name, "de");
     });
 
     ensureLayers();
-    const src = map.getSource("tours-src") as maplibregl.GeoJSONSource | undefined;
-    src?.setData(buildGeo(enriched.map((x) => x.t)));
+    (map.getSource("tours-src") as maplibregl.GeoJSONSource | undefined)?.setData(buildGeo(enriched.map((x) => x.t)));
 
     const stats = document.getElementById("tours-stats")!;
-    const withExpo = enriched.filter((x) => x.hasExpo).length;
-    stats.textContent = `${enriched.length} von ${tours.length} Touren · ${withExpo} mit Exposition` + (period !== "tag" ? ` · ${enriched.filter((x) => x.sunMatch).length} im Sonnenfenster` : "");
+    const gpxCount = tours.filter((t) => t.source === "GPX").length;
+    stats.textContent = `${enriched.length} von ${tours.length} Touren (${gpxCount} GPX)` + (period !== "tag" ? ` · ${enriched.filter((x) => x.sunMatch).length} im Sonnenfenster` : "");
 
     const listEl = document.getElementById("tours-list")!;
-    listEl.innerHTML = enriched.slice(0, 120).map(({ t, risk, sunMatch, hasExpo }) => {
+    listEl.innerHTML = enriched.slice(0, 140).map(({ t, risk, sunMatch, hasExpo }) => {
       const [bg, fg] = LV_COLOR[risk.level] || LV_COLOR[0];
       const sunChip = period !== "tag" && hasExpo ? (sunMatch ? `<span class="tours-chip sun">☀ Sonne ${period.toUpperCase()}</span>` : `<span class="tours-chip shade">Schatten</span>`) : "";
-      return `<button type="button" class="tours-card${t.id === selectedId ? " selected" : ""}${period !== "tag" && hasExpo && !sunMatch ? " sun-dim" : ""}" data-id="${esc(t.id)}">`
+      const srcChip = `<span class="tours-chip${t.source === "GPX" ? " gpx" : ""}">${t.source}</span>`;
+      return `<div class="tours-item-row"><button type="button" class="tours-card${t.id === selectedId ? " selected" : ""}${period !== "tag" && hasExpo && !sunMatch ? " sun-dim" : ""}" data-id="${esc(t.id)}">`
         + `<div class="tours-ctop"><div class="tours-cname">${esc(t.name)}</div><span class="tours-badge" style="background:${bg};color:${fg}">${LV_LABEL[risk.level]}</span></div>`
         + `<div class="tours-meta">`
         + (t.gainM ? `<span>↑ ${t.gainM} Hm</span>` : "")
@@ -277,14 +476,54 @@ export function setupToursMode(map: maplibregl.Map): void {
         + (t.distKm ? `<span>${t.distKm} km</span>` : "")
         + (t.aspects.length ? `<span>${esc(t.aspects.join("/"))}</span>` : "")
         + (t.kind === "pistentour" ? `<span class="tours-chip">Piste</span>` : "")
-        + `<span class="tours-chip">${t.source}</span>${sunChip}`
-        + `</div></button>`;
-    }).join("") || `<div class="tours-note">Keine Treffer für diesen Filter.</div>`;
+        + `${srcChip}${sunChip}</div></button>`
+        + (t.source === "GPX" ? `<button type="button" class="tours-del" data-del="${esc(t.id)}" title="GPX entfernen" aria-label="GPX entfernen">×</button>` : "")
+        + `</div>`;
+    }).join("") || `<div class="tours-note">Keine Treffer — wähle oben eine .gpx-Datei aus oder passe die Filter an.</div>`;
+
     listEl.querySelectorAll(".tours-card").forEach((el) => el.addEventListener("click", () => {
       const t = tours.find((x) => x.id === (el as HTMLElement).dataset.id);
       if (t) openTour(t);
     }));
+    listEl.querySelectorAll(".tours-del").forEach((el) => el.addEventListener("click", () => {
+      const id = (el as HTMLElement).dataset.del;
+      if (id) void removeGpxTour(id);
+    }));
   };
+
+  const gpxMsg = document.getElementById("tours-gpx-msg")!;
+  const importFiles = async (fileList: FileList | null) => {
+    if (!fileList || !fileList.length) return;
+    const files = Array.from(fileList).filter((f) => /\.gpx$/i.test(f.name) || /gpx|xml/i.test(f.type));
+    if (!files.length) { gpxMsg.className = "tours-gpx-msg err"; gpxMsg.textContent = "Bitte nur .gpx-Dateien auswählen."; return; }
+    gpxMsg.className = "tours-gpx-msg"; gpxMsg.textContent = `Lese ${files.length} GPX-Datei(en)…`;
+    const regs = await loadMr();
+    const added: TourItem[] = [], errs: string[] = [];
+    for (const f of files) {
+      try { added.push(parseGpxDoc(await f.text(), f.name, regs)); }
+      catch (e) { errs.push(`${f.name}: ${e instanceof Error ? e.message : "Lesefehler"}`); }
+    }
+    if (added.length) {
+      await idbPut(added).catch(() => {});
+      const byId = new Map(userTours.map((t) => [t.id, t]));
+      for (const a of added) byId.set(a.id, a);
+      userTours = Array.from(byId.values());
+      syncMerged();
+      render();
+      openTour(added[0]);
+    }
+    const withMr = added.filter((t) => t.microRegionId).length;
+    gpxMsg.className = errs.length && !added.length ? "tours-gpx-msg err" : "tours-gpx-msg";
+    gpxMsg.textContent = (added.length ? `${added.length} GPX lokal gespeichert (${withMr} mit Warnregion).` : "") + (errs.length ? ` Fehler: ${errs[0]}` : "");
+  };
+
+  const dropEl = document.getElementById("tours-gpx-drop")!;
+  const fileIn = document.getElementById("tours-gpx-input") as HTMLInputElement;
+  document.getElementById("tours-gpx-btn")?.addEventListener("click", () => fileIn.click());
+  fileIn.addEventListener("change", () => { void importFiles(fileIn.files).finally(() => { fileIn.value = ""; }); });
+  ["dragenter", "dragover"].forEach((ev) => dropEl.addEventListener(ev, (e) => { e.preventDefault(); dropEl.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach((ev) => dropEl.addEventListener(ev, (e) => { e.preventDefault(); dropEl.classList.remove("drag"); }));
+  dropEl.addEventListener("drop", (e) => { void importFiles((e as DragEvent).dataTransfer?.files ?? null); });
 
   ["tours-q", "tours-kind", "tours-src", "tours-sort", "chk-tours-sun-only"].forEach((id) => {
     document.getElementById(id)?.addEventListener(id === "tours-q" ? "input" : "change", render);
@@ -306,11 +545,14 @@ export function setupToursMode(map: maplibregl.Map): void {
   Promise.all([
     fetchCached<{ items?: TourItem[] }>("./data/tours.json", "skitour-tours-v1"),
     fetchCached<CaamlDoc>("./data/caaml_v6.json", "skitour-caaml-v1"),
-  ]).then(([tDoc, cDoc]) => {
-    tours = Array.isArray(tDoc?.items) ? tDoc!.items : [];
+    idbAll(),
+  ]).then(([tDoc, cDoc, stored]) => {
+    baseTours = Array.isArray(tDoc?.items) ? tDoc!.items : [];
+    userTours = stored;
     for (const b of cDoc?.bulletins ?? []) {
       for (const r of b.regions ?? []) if (r.regionID) bulMap.set(r.regionID, b);
     }
+    syncMerged();
     render();
   });
 }

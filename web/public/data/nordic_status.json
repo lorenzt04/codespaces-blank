@@ -1,11 +1,11 @@
 {
   "status": "live",
-  "updatedAt": "2027-01-02T04:50:00",
+  "updatedAt": "2027-01-02T08:00:00",
   "source": "Open Data Hub Südtirol (SIAG)",
   "openKm": null,
-  "tempAirC": -3.3,
+  "tempAirC": -3.5,
   "tempSnowC": null,
-  "snowDepthCm": 78,
+  "snowDepthCm": 76,
   "snowCondition": "",
   "groomingStatus": "",
   "note": "Median aus 44 Live-Stationen (800–1900 m). Offene Loipen-km & Spurstatus folgen separat."
